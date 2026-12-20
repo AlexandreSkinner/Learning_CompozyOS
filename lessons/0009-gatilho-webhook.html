@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lição 9 — Gatilho por webhook</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<div class="kicker">CompozyOS · Lição 9</div>
+<h1>Gatilho: o agente acorda quando outro sistema chama</h1>
+<p class="lede">Um job roda num horário fixo. Um <strong>gatilho</strong> roda quando algo acontece. Nesta lição o "algo" é um pedido HTTP assinado: quando o coletor de índices falhar, ele pode chamar um endereço do CompozyOS, e o <code>revisor</code> abre sozinho uma sessão para investigar o log. Você vai criar esse gatilho no Indices_Financeiros, disparar com um script e ver o daemon recusar pedidos falsos. Leva uns 15 minutos.</p>
+
+<h2>Aquecimento (sem consultar nada)</h2>
+<p class="score" id="quiz-score"></p>
+
+<div class="quiz" data-answer="0" data-explain="approve-reads libera a leitura e pede aprovação para qualquer edição ou comando. Sem resposta em 5 minutos, o pedido vira reject-once.">
+<div class="q">A. O revisor está em <code>approve-reads</code> e tenta editar um arquivo. O que acontece?</div>
+<button>Ele pede aprovação antes de mexer no arquivo</button>
+<button>Ele edita, porque o modo libera leitura e escrita</button>
+<button>A sessão termina na hora com um erro de permissão</button>
+<button>Ele edita só os arquivos que não estão no git</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="A busca para no primeiro encontrado (workspace → raízes extras → global), sem mescla. Veja o Anexo: onde ficam os agentes.">
+<div class="q">B. Existe um <code>revisor</code> global e outro em <code>.compozy/agents/</code> do projeto. Qual a sessão usa?</div>
+<button>O do projeto, e o global fica escondido inteiro</button>
+<button>Os dois, com os campos mesclados num só agente</button>
+<button>O global, porque ele foi instalado primeiro</button>
+<button>Nenhum, o CompozyOS recusa nomes repetidos</button>
+</div>
+
+<h2>A ideia</h2>
+<table>
+<tr><th></th><th>O que dispara</th><th>Exemplo no seu mundo</th></tr>
+<tr><td><strong>Job</strong></td><td>O relógio (cron)</td><td>Revisar o Indices_Financeiros toda segunda às 8h (<a href="0004-revisao-agendada.html">Lição 4</a>)</td></tr>
+<tr><td><strong>Gatilho</strong></td><td>Um evento dentro do CompozyOS</td><td>Uma sessão parou com erro → um agente resume o que deu errado</td></tr>
+<tr><td><strong>Gatilho de webhook</strong></td><td>Outro sistema faz um POST assinado</td><td>O coletor falhou no Windows → o revisor investiga o log</td></tr>
+</table>
+<p>As docs resumem assim: use um job quando o <em>tempo</em> é a entrada e um gatilho quando a entrada é um <em>evento</em>. O webhook é o caso em que o evento vem de fora.<a class="cite" href="https://compozy.com/docs/automation/">[automation]</a> Os eventos aceitos são só estes: <code>session.created</code>, <code>session.stopped</code>, <code>hook.&lt;nome&gt;.completed</code>, <code>webhook</code> e <code>ext.*</code>. Qualquer outro nome é recusado na criação.<a class="cite" href="https://compozy.com/docs/automation/events/">[events]</a></p>
+
+<figure class="fig"><pre class="mermaid">
+flowchart TB
+ext(["coletor ou curl<br/>POST assinado"]):::accent --&gt; d("daemon confere:<br/>assinatura · relógio · Delivery-ID"):::q
+d --&gt;|"tudo certo"| trg["gatilho coletor-falhou<br/>event = webhook"]:::ficha
+d --&gt;|"algo errado"| err["401 ou 409<br/>nenhum agente roda"]:::bad
+trg --&gt;|"prompt montado com .Data"| s["sessão do revisor<br/>approve-reads"]:::ok
+s --&gt; h["histórico<br/>triggers history"]:::muted
+classDef accent fill:#7c5cff,stroke:#5b3fd1,color:#ffffff
+classDef ficha fill:#f1edff,stroke:#7c5cff,stroke-width:2px,color:#1d1d1f
+classDef q fill:#fffdf8,stroke:#9a95a8,stroke-dasharray:4 3,color:#1d1d1f
+classDef ok fill:#e8f6ee,stroke:#2f9e5b,color:#1d1d1f
+classDef bad fill:#fdecec,stroke:#d64545,color:#1d1d1f
+classDef muted fill:#f5f4f0,stroke:#c9c4b8,color:#5c5a66
+</pre><figcaption>Só um pedido com a assinatura certa, recente e inédito acorda o agente.</figcaption></figure>
+
+<h3>As três coisas que o daemon confere</h3>
+<table>
+<tr><th>Cabeçalho</th><th>O que é</th></tr>
+<tr><td><code>X-Compozy-Webhook-Signature</code></td><td><code>sha256=</code> + HMAC-SHA256 de <code>&lt;timestamp&gt;.&lt;corpo&gt;</code> com o segredo do gatilho. Prova que quem chamou conhece o segredo.</td></tr>
+<tr><td><code>X-Compozy-Webhook-Timestamp</code></td><td>A hora do envio. Fora de uma janela de <strong>5 minutos</strong>, o pedido é recusado.</td></tr>
+<tr><td><code>X-Compozy-Webhook-Delivery-ID</code></td><td>Um ID único por entrega. Repetido, é recusado: um mesmo alerta não acorda o agente duas vezes.</td></tr>
+</table>
+<p>Fonte: <a href="https://compozy.com/docs/automation/webhooks/">Webhooks</a>. O segredo é <em>write-only</em>: o CompozyOS guarda só o hash e nunca o devolve. Quem envia precisa guardar a sua cópia.</p>
+
+<h3>O prompt é um modelo</h3>
+<p>O prompt do gatilho é um template Go. Se o corpo do POST for um objeto JSON, cada campo vira <code>{{ .Data.campo }}</code>. Também entram <code>.Data.delivery_id</code>, <code>.Data.timestamp</code> e o corpo bruto em <code>.Data.payload</code>.<a class="cite" href="https://compozy.com/docs/automation/webhooks/">[webhooks]</a> Testei na sua CLI 0.8.8: o corpo <code>{"indice":"IGP-M"}</code> virou <code>Indice=IGP-M</code> no prompt.</p>
+
+<h2>Mão na massa</h2>
+<ol class="steps">
+
+<li><strong>Ligue o daemon e crie um segredo.</strong> Guarde o segredo num arquivo só seu, porque o CompozyOS não vai mostrá-lo de novo:
+<pre><code>compozy daemon start
+openssl rand -hex 32 &gt; ~/.coletor-webhook-secret &amp;&amp; chmod 600 ~/.coletor-webhook-secret
+export COMPOZY_WEBHOOK_SECRET="$(cat ~/.coletor-webhook-secret)"</code></pre>
+<label class="check"><input type="checkbox"> Segredo criado e exportado</label></li>
+
+<li><strong>Crie o gatilho pela CLI.</strong> A Web UI só cria webhooks <em>globais</em>.<a class="cite" href="https://compozy.com/docs/automation/react-when-a-session-fails/">[ui]</a> Este deve pertencer ao projeto, então ele nasce pela CLI. Na sua versão, a flag do segredo é <code>--webhook-secret-value</code>:
+<pre><code>compozy automation triggers create \
+  --workspace Indices_Financeiros --scope workspace \
+  --name coletor-falhou --event webhook --endpoint-slug coletor-falhou \
+  --agent revisor \
+  --prompt 'O coletor de índices falhou. Índice: {{ .Data.indice }}. Erro: {{ .Data.erro }}.
+Leia o log mais recente em logs/ e o código envolvido. Diga a causa provável e onde
+corrigir, citando arquivo e função. Não altere arquivos.' \
+  --webhook-secret-value "$COMPOZY_WEBHOOK_SECRET" -o json</code></pre>
+Na saída, anote o <code>id</code> (<code>trg-…</code>), o <code>webhook_id</code> (<code>wbh_…</code>) e repare em <code>"webhook_secret_present": true</code>: o segredo em si não aparece.
+<label class="check"><input type="checkbox"> ID do gatilho: trg-____________</label></li>
+
+<li><strong>Procure-o na Web UI.</strong> Abra <strong>Automations</strong>. As docs dizem que os gatilhos ficam na visão <em>On events</em>, e não em <em>Scheduled</em>.<a class="cite" href="https://compozy.com/docs/automation/">[automation]</a> Não há botão <em>Run now</em>: um gatilho só roda quando o evento chega.
+<label class="check"><input type="checkbox"> Encontrei em: ______________________</label></li>
+
+<li><strong>Faça a sua aposta antes de disparar.</strong> O script de apoio <a href="../assets/dispara-webhook.sh"><code>assets/dispara-webhook.sh</code></a> monta a URL a partir do gatilho, assina e envia. Quando você rodar o passo 5, o <code>curl</code> volta <em>na hora</em> ou só <em>depois que o revisor terminar</em>?
+<label class="check"><input type="checkbox"> Minha aposta: ______________________</label></li>
+
+<li><strong>Dispare um alerta de mentira.</strong> Rode a partir da pasta do curso:
+<pre><code>cd ~/projeto/Learning/CompozyOS
+bash assets/dispara-webhook.sh trg-SEU-ID \
+  '{"indice":"IGP-M","erro":"timeout ao abrir a página da FGV"}'</code></pre>
+O esperado é <code>HTTP 200</code> com <code>"matched":1</code> e um <code>session_id</code>. Abra essa sessão na Web UI e leia o diagnóstico do revisor.
+<label class="check"><input type="checkbox"> A aposta acertou? ____ · O revisor culpou: ______________</label></li>
+
+<li><strong>Tente enganar o daemon.</strong> Rode cada um e anote o código HTTP:
+<pre><code># a) o mesmo alerta de novo, com o Delivery-ID que o passo 5 imprimiu
+DELIVERY_ID=manual-XXXX bash assets/dispara-webhook.sh trg-SEU-ID '{"indice":"IGP-M","erro":"x"}'
+# b) segredo errado
+COMPOZY_WEBHOOK_SECRET=chute bash assets/dispara-webhook.sh trg-SEU-ID '{"indice":"IPCA","erro":"x"}'
+# c) relógio 10 minutos atrasado
+TS=$(( $(date +%s) - 600 )) bash assets/dispara-webhook.sh trg-SEU-ID '{"indice":"IPCA","erro":"x"}'</code></pre>
+<label class="check"><input type="checkbox"> a) ____ · b) ____ · c) ____ · algum deles abriu sessão? ____</label></li>
+
+<li><strong>Leia o histórico.</strong>
+<pre><code>compozy automation triggers history trg-SEU-ID --last 10
+compozy automation runs --status failed --last 10</code></pre>
+<label class="check"><input type="checkbox"> Quantos runs apareceram? ____ (os pedidos recusados contam?)</label></li>
+
+<li><strong>Desligue sem apagar.</strong> Você vai reaproveitar este gatilho quando o coletor do Windows for avisar de verdade:
+<pre><code>compozy automation triggers update trg-SEU-ID --enabled=false</code></pre>
+<label class="check"><input type="checkbox"> Desligado (um POST agora devolve 409)</label></li>
+</ol>
+
+<div class="warn"><strong>Fique de olho:</strong> o revisor está em <code>approve-reads</code> e ninguém está olhando a sessão. Se ele quiser rodar um comando, o pedido de aprovação fica parado e, sem resposta em 5 minutos, vira <code>reject-once</code>. As docs não descrevem esse caso nas automações. Me conte se aconteceu.</div>
+
+<h2>Confira o que ficou</h2>
+
+<div class="quiz" data-answer="0" data-explain="O tempo não é a entrada, a falha é. Um job às 8h investigaria sem saber se algo falhou.">
+<div class="q">1. O coletor roda às 7h pelo Agendador do Windows e às vezes falha. Você quer o revisor investigando na hora da falha. O que criar?</div>
+<button>Um gatilho de webhook chamado pelo coletor</button>
+<button>Um job agendado toda manhã às sete e meia</button>
+<button>Um Loop com goal até o coletor funcionar</button>
+<button>Um agente always_on vigiando a pasta logs</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="401 é autenticação: assinatura inválida ou timestamp fora dos 5 minutos. Gatilho desligado devolve 409.">
+<div class="q">2. O POST voltou <code>HTTP 401</code>. O que você confere primeiro?</div>
+<button>O segredo e o relógio de quem assinou o pedido</button>
+<button>Se o gatilho está ligado na aba Automations</button>
+<button>Se o agente revisor existe nesse workspace</button>
+<button>Se o corpo JSON tem o campo payload preenchido</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="O Delivery-ID é a chave de idempotência. A repetição é recusada com 409 e nenhuma sessão nova nasce.">
+<div class="q">3. Um minuto depois, você reenvia o mesmo pedido com o mesmo Delivery-ID. O que acontece?</div>
+<button>409: entrega repetida, o agente não roda</button>
+<button>200: o agente roda uma segunda vez também</button>
+<button>401: a assinatura só vale numa tentativa</button>
+<button>429: estourou o limite de disparos na hora</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="Os campos de um corpo JSON ficam em .Data. O corpo inteiro também fica em .Data.payload.">
+<div class="q">4. Como o prompt do gatilho usa o campo <code>erro</code> do JSON enviado?</div>
+<button><code>{{ .Data.erro }}</code></button>
+<button><code>{{ .Body.erro }}</code></button>
+<button><code>{{ .Json.erro }}</code></button>
+<button><code>{{ .Event.erro }}</code></button>
+</div>
+
+<h2>Depois desta lição</h2>
+<p>O próximo passo natural é o coletor de verdade chamar este gatilho quando falhar. Isso muda código do Indices_Financeiros (numa branch <code>feature/</code>) e exige testar se o Windows alcança o daemon do WSL em <code>localhost:2123</code>. Eu ainda não testei essa ligação. Fazemos juntos quando você quiser.</p>
+
+<div class="source"><strong>Fonte principal para ler:</strong> <a href="https://compozy.com/docs/automation/webhooks/">Webhooks — docs oficiais</a> (URL, assinatura, erros, endereço público). Depois leia <a href="https://compozy.com/docs/automation/events/">Events</a> (filtros e templates) e o tutorial <a href="https://compozy.com/docs/automation/react-when-a-session-fails/">React when a session fails</a>, que monta um gatilho pela Web UI.</div>
+
+<div class="note"><strong>Ficou alguma dúvida?</strong> Pergunte no chat. Me conte também: o placar, a sua aposta do passo 4, os três códigos do passo 6, onde o gatilho apareceu na Web UI e o que o revisor concluiu.</div>
+
+<p>Referência rápida: <a href="../reference/gatilhos.html">Cola de gatilhos e webhooks</a> · <a href="../reference/onde-ficam-os-agentes.html">Anexo: onde ficam os agentes</a> · <a href="../reference/agent-md.html">Anatomia do AGENT.md</a></p>
+
+<nav class="pager"><a href="0008-orquestracao.html">← Lição 8</a><a href="../index.html">Índice</a><span></span></nav>
+<footer>Baseado nas docs do CompozyOS lidas em 2026-12-15 e num teste real na sua CLI 0.8.8 (gatilho temporário no workspace Treinamento, já apagado).</footer>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/vendor/mermaid.min.js"></script>
+<script src="../assets/diagram.js"></script>
+</body>
+</html>

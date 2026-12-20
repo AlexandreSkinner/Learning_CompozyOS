@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lição 1 — Ligar, abrir um projeto e parar</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<div class="kicker">CompozyOS · Lição 1</div>
+<h1>Ligar o CompozyOS, abrir o Indices_Financeiros e desligar tudo</h1>
+<p class="lede">Ao final você terá feito um ciclo completo: daemon ligado, projeto registrado, uma sessão com agente conversando sobre o seu código e tudo desligado com segurança. Leva uns 15 minutos.</p>
+
+<h2>O modelo mental: quatro peças</h2>
+<p>O CompozyOS não é o agente em si. Ele é o <strong>painel de controle</strong> que roda na sua máquina e comanda CLIs de agentes que você já usa, como o Claude Code.<a class="cite" href="https://compozy.com/docs/">[docs]</a></p>
+
+<figure class="fig"><pre class="mermaid">
+flowchart TB
+voce(["Você"]):::accent --&gt; ui["Web UI&lt;br/&gt;localhost:2123"]
+voce --&gt; cli["CLI&lt;br/&gt;&lt;code&gt;compozy …&lt;/code&gt;"]
+ui --&gt; ws
+cli --&gt; ws
+subgraph daemon["DAEMON · processo em 2º plano que guarda todo o estado"]
+  direction TB
+  ws["WORKSPACE&lt;br/&gt;~/projeto/Indices_Financeiros"] --&gt; s["SESSÃO"]
+  s --&gt;|usa| ag["AGENTE general&lt;br/&gt;AGENT.md"]
+  ag --&gt;|provider claude| cc["Claude Code&lt;br/&gt;(ACP)"]:::muted
+end
+
+classDef ok fill:#e8f5ee,stroke:#1f7a4d,color:#14532d
+classDef bad fill:#fbeaea,stroke:#b3261e,color:#7f1d1d
+classDef accent fill:#7c5cff,stroke:#5b3fd1,color:#ffffff
+classDef muted fill:#f3f0e8,stroke:#c9c3b6,color:#6b6b70
+classDef q fill:#fff1e6,stroke:#d9822b,color:#1d1d1f
+</pre><figcaption>Você fala com o daemon pela Web UI ou pela CLI. O daemon guarda workspaces, sessões e agentes.</figcaption></figure>
+
+<table>
+<tr><th>Peça</th><th>O que é</th></tr>
+<tr><td><strong>Daemon</strong></td><td>O processo local que é dono de todo o estado. Ele também serve a Web UI e a API.<a class="cite" href="https://compozy.com/docs/getting-started/web-ui/">[web-ui]</a></td></tr>
+<tr><td><strong>Workspace</strong></td><td>Uma pasta de projeto registrada com um nome estável. O registro não cria a pasta e não passa a ser dono dela.<a class="cite" href="https://compozy.com/docs/workspaces/resolver/">[resolver]</a></td></tr>
+<tr><td><strong>Sessão</strong></td><td>A unidade de trabalho durável. Ela continua existindo quando você fecha o terminal ou o navegador.<a class="cite" href="https://compozy.com/docs/sessions/">[sessions]</a></td></tr>
+<tr><td><strong>Agente</strong></td><td>Uma definição num arquivo <code>AGENT.md</code>: quem ele é, que provider usa e que permissões tem.<a class="cite" href="https://compozy.com/docs/agents/">[agents]</a> Hoje você só tem o <code>general</code>.</td></tr>
+</table>
+
+<div class="warn"><strong>Atenção antes de começar:</strong> no seu <code>~/.compozy/config.toml</code> está <code>[permissions] mode = "approve-all"</code>. Isso quer dizer que o agente pode editar arquivos e rodar comandos <em>sem pedir sua aprovação</em>.<a class="cite" href="https://compozy.com/docs/agents/definitions/">[definitions]</a> Nesta lição só vamos pedir coisas de leitura. Quando for pedir alterações de código, esteja numa branch de trabalho com o <code>git status</code> limpo.</div>
+
+<h2>Mão na massa</h2>
+<ol class="steps">
+
+<li><strong>Ligue o daemon</strong> (num terminal do WSL, em qualquer pasta):
+<pre><code>compozy daemon start
+compozy status</code></pre>
+O <code>start</code> sobe o daemon em segundo plano e espera ele ficar pronto.<a class="cite" href="https://compozy.com/docs/cli/daemon/start/">[daemon start]</a> Se pedir login, rode <code>compozy account login</code> (as builds oficiais exigem isso na primeira vez).<a class="cite" href="https://compozy.com/docs/getting-started/quick-start/">[quick start]</a>
+<label class="check"><input type="checkbox"> <code>compozy status</code> respondeu sem "Daemon unavailable"</label></li>
+
+<li><strong>Abra a Web UI.</strong> No navegador do Windows, acesse <a href="http://localhost:2123">http://localhost:2123</a>, o endereço padrão.<a class="cite" href="https://compozy.com/docs/getting-started/web-ui/">[web-ui]</a> O WSL2 costuma repassar o <code>localhost</code> para o Windows. Também existe o comando <code>compozy open</code>, mas dentro do WSL ele pode não conseguir abrir o navegador do Windows. Se isso acontecer, cole a URL na mão. A UI é testada no Chromium (Chrome/Edge); outros navegadores são "best-effort".
+<label class="check"><input type="checkbox"> A Web UI carregou</label></li>
+
+<li><strong>Registre o projeto como workspace.</strong> As docs só mostram isso pela CLI:<a class="cite" href="https://compozy.com/docs/getting-started/quick-start/">[quick start]</a>
+<pre><code>cd ~/projeto/Indices_Financeiros
+compozy workspace add "$PWD" --name indices
+compozy workspace list</code></pre>
+Volte para a Web UI e procure o <code>indices</code> no seletor de projetos/workspaces.
+<div class="note">O registro grava um arquivo de identidade em <code>Indices_Financeiros/.compozy/workspace.toml</code>.<a class="cite" href="https://compozy.com/docs/workspaces/resolver/">[resolver]</a> Por isso o <code>git status</code> vai mostrar uma pasta <code>.compozy/</code> nova. Ainda não faça commit dela; vamos decidir isso na lição de agentes, porque os agentes do projeto também moram nessa pasta.</div>
+<label class="check"><input type="checkbox"> <code>indices</code> aparece na lista e na Web UI</label></li>
+
+<li><strong>Abra uma sessão e converse.</strong> Pela Web UI: com o workspace <code>indices</code> selecionado, crie uma sessão nova com o agente <code>general</code> e mande este prompt:
+<pre><code>Leia o README.md e o CONTEXT.md e me explique em 5 linhas o que este
+projeto faz. Não altere nenhum arquivo e não rode comandos.</code></pre>
+As docs não descrevem as telas da UI botão por botão. Explore, e se travar use o caminho equivalente na CLI:
+<pre><code>compozy session new --workspace indices --agent general --name primeira
+compozy session prompt &lt;id-da-sessão&gt; "Leia o README.md ... (mesmo texto)"</code></pre>
+Uma sessão nasce "vazia". O Claude Code só é iniciado de fato no primeiro prompt.<a class="cite" href="https://compozy.com/docs/sessions/lifecycle/">[lifecycle]</a> Por isso a primeira resposta demora um pouco mais.
+<label class="check"><input type="checkbox"> O agente respondeu com um resumo do projeto</label></li>
+
+<li><strong>Teste a durabilidade.</strong> Feche a aba do navegador e abra de novo. A sessão e o histórico continuam lá. Fechar o navegador só desconecta quem está assistindo; não cancela um prompt que já foi aceito.<a class="cite" href="https://compozy.com/docs/getting-started/web-ui/">[web-ui]</a>
+<label class="check"><input type="checkbox"> A conversa continuava lá</label></li>
+
+<li><strong>Pare a sessão.</strong>
+<pre><code>compozy session list
+compozy session stop &lt;id-da-sessão&gt;</code></pre>
+Parar encerra o processo do provider, mas guarda o histórico. Um prompt novo depois disso retoma a mesma sessão.<a class="cite" href="https://compozy.com/docs/getting-started/quick-start/">[quick start]</a> Na UI, <strong>Stop generation</strong> (no campo de mensagem) e <strong>Stop</strong> (na barra do topo) interrompem o <em>turno</em> atual do agente.<a class="cite" href="https://compozy.com/docs/sessions/lifecycle/">[lifecycle]</a>
+<label class="check"><input type="checkbox"> A sessão aparece como <code>stopped</code> no <code>session list</code></label></li>
+
+<li><strong>Desligue o daemon.</strong>
+<pre><code>compozy daemon stop
+compozy status        # agora deve dizer "Daemon unavailable"</code></pre>
+<div class="note">As páginas que lemos não dizem o que um <code>daemon stop</code> planejado faz com sessões que ainda estão rodando.<a class="cite" href="https://compozy.com/docs/sessions/lifecycle/">[lifecycle]</a> A ordem segura é: <strong>primeiro as sessões, depois o daemon</strong>.</div>
+<label class="check"><input type="checkbox"> Daemon desligado</label></li>
+</ol>
+
+<h2>Cheque o que ficou</h2>
+<p class="score" id="quiz-score"></p>
+
+<div class="quiz" data-answer="0" data-explain="O daemon é dono de todo o estado. Terminal e navegador são só formas de olhar para ele.">
+<div class="q">1. Quem mantém suas sessões vivas quando você fecha o terminal?</div>
+<button>O daemon local do CompozyOS</button>
+<button>A aba aberta do navegador</button>
+<button>O processo do seu terminal</button>
+<button>O servidor do Compozy Cloud</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="Ele só registra a pasta com um nome. A pasta continua sendo sua.">
+<div class="q">2. O que <code>compozy workspace add "$PWD" --name indices</code> faz?</div>
+<button>Registra a pasta existente com um nome estável</button>
+<button>Copia a pasta para dentro do diretório ~/.compozy</button>
+<button>Cria um repositório git novo dentro da pasta</button>
+<button>Inicia uma sessão do agente general na pasta</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="Stop guarda a sessão. Um prompt novo a retoma com o mesmo histórico.">
+<div class="q">3. Você rodou <code>compozy session stop</code>. E agora?</div>
+<button>Histórico fica guardado e ela pode ser retomada</button>
+<button>Histórico é apagado e ela some da lista</button>
+<button>O daemon inteiro também é desligado na hora</button>
+<button>O projeto perde o registro como workspace também</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="Fechar o navegador só desconecta quem está assistindo. O trabalho continua no daemon.">
+<div class="q">4. No meio de uma resposta, você fecha a aba da Web UI. O que acontece?</div>
+<button>O prompt aceito continua rodando no daemon</button>
+<button>O prompt é cancelado junto com a aba</button>
+<button>A sessão é arquivada automaticamente pelo daemon</button>
+<button>O daemon para e espera você voltar</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="As docs não garantem o que acontece com sessões vivas num daemon stop, então pare as sessões antes.">
+<div class="q">5. Qual é a ordem segura para encerrar o dia?</div>
+<button>Parar as sessões e depois parar o daemon</button>
+<button>Parar o daemon e depois parar as sessões</button>
+<button>Fechar o navegador; isso já para tudo sozinho</button>
+<button>Remover o workspace; isso desliga o daemon junto</button>
+</div>
+
+<h2>Desafio para amanhã (sem colar)</h2>
+<p>Amanhã, antes de abrir esta página, escreva num papel os comandos para: (a) ligar o daemon, (b) registrar um projeto, (c) listar e parar uma sessão, (d) desligar o daemon. Depois confira.</p>
+<details><summary>Conferir</summary>
+<pre><code>compozy daemon start
+compozy workspace add "$PWD" --name &lt;nome&gt;
+compozy session list  →  compozy session stop &lt;id&gt;
+compozy daemon stop</code></pre></details>
+
+<div class="source"><strong>Fonte principal para ler:</strong> <a href="https://compozy.com/docs/getting-started/quick-start/">Quick Start — docs oficiais do CompozyOS</a>. É curta e cobre exatamente este ciclo.</div>
+
+<div class="note"><strong>Ficou alguma dúvida?</strong> Volte ao chat e pergunte. Conte também o que você viu na Web UI (nomes dos botões, onde ficou o seletor de projetos), porque as docs não descrevem as telas e vou usar o que você relatar nas próximas lições.</div>
+
+<p>Referência rápida: <a href="../reference/comandos.html">Cola de comandos</a></p>
+
+<nav class="pager"><span></span><a href="../index.html">Índice</a><a href="0002-agente-revisor.html">Próxima: Lição 2 — Criar um agente revisor →</a></nav>
+
+<footer>Baseado nas docs do CompozyOS lidas em 2026-12-06 e na CLI local 0.8.3.</footer>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/vendor/mermaid.min.js"></script>
+<script src="../assets/diagram.js"></script>
+</body>
+</html>

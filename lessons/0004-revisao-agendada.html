@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lição 4 — Revisão agendada</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<div class="kicker">CompozyOS · Lição 4</div>
+<h1>Agendar o revisor para toda segunda às 8h</h1>
+<p class="lede">Ao final, o Indices_Financeiros terá uma <strong>automação</strong> que abre uma sessão do <code>revisor</code> toda segunda-feira, sem você. Você vai disparar a automação na hora, ver o histórico e desligá-la.</p>
+
+<h2>Aquecimento (sem olhar a Lição 3)</h2>
+<p class="score" id="quiz-score"></p>
+
+<div class="quiz" data-answer="0" data-explain="Uma skill é texto lido sob demanda. Permissão, modelo e provider só existem no agente.">
+<div class="q">A. O que um agente define e uma skill <strong>não</strong> consegue definir?</div>
+<button>Modelo, provider e permissões da sessão</button>
+<button>O passo a passo para revisar um arquivo</button>
+<button>O formato da resposta com os achados</button>
+<button>Os arquivos de apoio lidos sob demanda</button>
+</div>
+
+<h2>Job ou trigger</h2>
+<p>Uma automação é trabalho que começa sem você. Ela pode começar de dois jeitos:<a class="cite" href="https://compozy.com/docs/automation/">[automation]</a></p>
+<table>
+<tr><th>Tipo</th><th>Começa quando</th><th>Exemplo no seu projeto</th></tr>
+<tr><td><strong>Job</strong></td><td>chega um <strong>horário</strong> (cron, intervalo ou data)</td><td>revisão toda segunda às 8h</td></tr>
+<tr><td><strong>Trigger</strong></td><td>acontece um <strong>evento</strong> (<code>session.stopped</code>, webhook…)</td><td>resumir uma sessão que terminou com erro</td></tr>
+</table>
+<p>Um job aponta para um <strong>agente</strong> e manda um prompt. Por isso o revisor continuou sendo um agente na Lição 3.<a class="cite" href="https://compozy.com/docs/automation/schedules/">[schedules]</a></p>
+
+<h3>Cron em 5 campos</h3>
+<pre><code>┌ minuto (0–59)
+│ ┌ hora (0–23)
+│ │ ┌ dia do mês
+│ │ │ ┌ mês
+│ │ │ │ ┌ dia da semana (0=dom, 1=seg … 6=sáb)
+0 8 * * 1      → toda segunda às 08:00
+0 9 * * 1-5    → dias úteis às 09:00</code></pre>
+<p>O CompozyOS não aceita o campo de segundos. O horário é avaliado em <code>automation.timezone</code> ou, se ele não existir, em <code>defaults.timezone</code>.<a class="cite" href="https://compozy.com/docs/automation/schedules/">[schedules]</a> Conferi: os dois estão em <code>America/Sao_Paulo</code>, então escreva o horário de Brasília mesmo.</p>
+
+<h3>A pegadinha do WSL: daemon desligado às 8h</h3>
+<p>Só o daemon dispara jobs. Se o WSL ou o daemon estiver desligado às 8h, o horário passa. Na volta do daemon, quem decide o que fazer é o <code>catch_up_policy</code>. O padrão para jobs comuns é <code>skip_missed</code>: o horário perdido é ignorado. Com <code>run_once_on_catchup</code>, o job roda <strong>uma vez</strong> quando o daemon voltar.<a class="cite" href="https://compozy.com/docs/automation/schedules/">[schedules]</a></p>
+<p>Outras regras: se a execução anterior ainda estiver rodando quando chegar o próximo horário, o novo disparo é cancelado (<code>self_overlap</code>). Por padrão, uma execução que falha <strong>não</strong> é repetida (<code>retry = none</code>).<a class="cite" href="https://compozy.com/docs/automation/schedules/">[schedules]</a></p>
+
+<h2>Mão na massa</h2>
+<ol class="steps">
+
+<li><strong>Ligue o daemon</strong>, de memória.
+<label class="check"><input type="checkbox"> Daemon rodando</label></li>
+
+<li><strong>Crie o job pela Web UI.</strong> As docs indicam dois caminhos: o ícone <strong>Automations</strong> (⚡ na barra lateral) ou a paleta de comandos (⌘), com o comando <strong>"New scheduled automation"</strong>.<a class="cite" href="https://compozy.com/docs/automation/">[automation]</a> Preencha:
+<table>
+<tr><td>Nome</td><td><code>revisao-semanal</code></td></tr>
+<tr><td>Projeto</td><td><code>Indices_Financeiros</code></td></tr>
+<tr><td>Agente</td><td><code>revisor</code></td></tr>
+<tr><td>Horário</td><td><code>0 8 * * 1</code> (ou "toda segunda, 8:00", se a UI oferecer)</td></tr>
+<tr><td>Prompt</td><td><code>Siga a skill revisao-indices e revise src/scrapers/ e src/database/. Não rode comandos: só leia os arquivos.</code></td></tr>
+</table>
+Se a UI travar, o equivalente pela CLI é:
+<pre><code>compozy automation jobs create \
+  --name revisao-semanal \
+  --scope workspace --workspace Indices_Financeiros \
+  --agent revisor \
+  --schedule "0 8 * * 1" \
+  --catch-up-policy run_once_on_catchup \
+  --prompt "Siga a skill revisao-indices e revise src/scrapers/ e src/database/. Não rode comandos: só leia os arquivos."</code></pre>
+<label class="check"><input type="checkbox"> Job criado (pela UI / pela CLI)</label></li>
+
+<li><strong>Confira o próximo disparo:</strong>
+<pre><code>compozy automation jobs --workspace Indices_Financeiros</code></pre>
+A coluna <strong>Next Run</strong> deve mostrar <strong>segunda, 14/12, 08:00</strong> no horário de Brasília (ou 11:00 UTC). Anote o <strong>ID</strong> do job. Se a UI não mostrou a opção de catch-up, ajuste agora:
+<pre><code>compozy automation jobs update &lt;id&gt; --catch-up-policy run_once_on_catchup</code></pre>
+<label class="check"><input type="checkbox"> Next Run = ________</label></li>
+
+<li><strong>Dispare na hora</strong>, sem esperar segunda:
+<pre><code>compozy automation jobs trigger &lt;id&gt; --wait --timeout 15m</code></pre>
+Enquanto ele roda, olhe a Web UI: uma sessão nova do revisor deve aparecer no Indices_Financeiros. Na UI, o job deve ter um <strong>Run now</strong>.<a class="cite" href="https://compozy.com/docs/automation/">[automation]</a>
+<div class="warn"><strong>Ponto não documentado:</strong> as docs não dizem o que acontece se, numa execução sem ninguém olhando, o agente pedir uma aprovação. Por isso o prompt proíbe comandos. Se mesmo assim aparecer um pedido no sino, <strong>não responda</strong> e observe: a execução espera, falha ou é recusada depois de 5 minutos? Anote o status. Isso vale mais que qualquer doc.</div>
+<label class="check"><input type="checkbox"> A execução terminou com o status: ________</label></li>
+
+<li><strong>Veja o histórico:</strong>
+<pre><code>compozy automation jobs history &lt;id&gt; --last 5
+compozy automation runs get &lt;run-id&gt;</code></pre>
+Status possíveis: <code>scheduled · running · completed · failed · canceled</code>.<a class="cite" href="https://compozy.com/docs/automation/schedules/">[schedules]</a>
+<label class="check"><input type="checkbox"> Achei o run e a sessão que ele abriu</label></li>
+
+<li><strong>Decida:</strong> manter ligado para segunda ou desligar. Na UI use o botão On/Off da lista. Pela CLI:
+<pre><code>compozy automation jobs update &lt;id&gt; --enabled=false   # pausa
+compozy automation jobs delete &lt;id&gt;                    # apaga</code></pre>
+<label class="check"><input type="checkbox"> Mantive ligado / pausei / apaguei</label></li>
+</ol>
+
+<h2>Cheque o que ficou</h2>
+
+<div class="quiz" data-answer="0" data-explain="Minuto 30, hora 18, qualquer dia e mês, dias da semana de 1 a 5.">
+<div class="q">1. Qual cron dispara de segunda a sexta às 18:30?</div>
+<button><code>30 18 * * 1-5</code></button>
+<button><code>18 30 * * 1-5</code></button>
+<button><code>30 18 1-5 * *</code></button>
+<button><code>0 30 18 * 1-5</code></button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="O padrão para jobs comuns é skip_missed. Com run_once_on_catchup, o job roda uma vez quando o daemon voltar.">
+<div class="q">2. O WSL ficou desligado no fim de semana e voltou na segunda às 10h. O job das 8h usa a política padrão. O que acontece?</div>
+<button>O horário perdido é ignorado e nada roda</button>
+<button>O job roda assim que o daemon volta a subir</button>
+<button>O job roda todas as vezes que perdeu seguidas</button>
+<button>O job é desligado e espera você religar ele</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="Horário é job. Evento (uma sessão parou) é trigger.">
+<div class="q">3. Você quer que o revisor resuma toda sessão que <strong>terminar com erro</strong>. Isso é…</div>
+<button>Um trigger no evento session.stopped</button>
+<button>Um job com o cron rodando a cada minuto</button>
+<button>Uma skill que o general carrega sozinho</button>
+<button>Um agente com permissão em approve-all</button>
+</div>
+
+<div class="source"><strong>Fonte principal para ler:</strong> <a href="https://compozy.com/docs/automation/schedules/">Schedules — docs oficiais</a> (cron, catch-up, retries, status). Depois leia o tutorial <a href="https://compozy.com/docs/automation/run-an-agent-every-morning/">Run an agent every morning</a>.</div>
+
+<div class="note"><strong>Ficou alguma dúvida?</strong> Pergunte no chat. Me conte também: o placar, o Next Run, o status do run e, principalmente, se apareceu algum pedido de aprovação e o que aconteceu com ele.</div>
+
+<p>Referência rápida: <a href="../reference/comandos.html">Cola de comandos</a> · <a href="../reference/agente-vs-skill.html">Agente × Skill</a></p>
+
+<nav class="pager"><a href="0003-agente-ou-skill.html">← Lição 3</a><a href="../index.html">Índice</a><a href="0005-agentes-em-paralelo.html">Lição 5: agentes em paralelo →</a></nav>
+<footer>Baseado nas docs do CompozyOS lidas em 2026-12-08 e na CLI local 0.8.4 (fuso conferido: America/Sao_Paulo).</footer>
+<script src="../assets/quiz.js"></script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lição 5 — Vários agentes em paralelo</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<div class="kicker">CompozyOS · Lição 5</div>
+<h1>Dois agentes no mesmo projeto, ao mesmo tempo, sem um pisar no outro</h1>
+<p class="lede">Ao final você terá rodado dois agentes em paralelo no Indices_Financeiros, cada um no seu próprio <strong>worktree</strong>. Os dois vão gravar um arquivo <em>com o mesmo nome</em>, e nenhum vai ver o do outro. Depois você vai limpar tudo, passando pelas travas de segurança do CompozyOS. Leva uns 15 minutos.</p>
+
+<h2>Aquecimento (sem olhar as lições anteriores)</h2>
+<p class="score" id="quiz-score"></p>
+
+<div class="quiz" data-answer="0" data-explain="Stop encerra o processo do provider e guarda o histórico. A sessão continua existindo e pode ser retomada.">
+<div class="q">A. Você rodou <code>compozy session stop</code> numa sessão. O que sobra dela?</div>
+<button>O histórico, e ela pode ser retomada depois</button>
+<button>Nada, a sessão e o histórico são apagados</button>
+<button>Só o nome, o histórico vai para o arquivo</button>
+<button>Ela continua rodando, mas fica escondida</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="O campo permissions do AGENT.md sobrepõe o padrão do config.toml para as sessões daquele agente.">
+<div class="q">B. O config.toml está em <code>approve-all</code> e o AGENT.md do revisor em <code>approve-reads</code>. Qual vale nas sessões do revisor?</div>
+<button>O do AGENT.md, que sobrepõe o padrão global</button>
+<button>O do config.toml, que sempre vence o agente</button>
+<button>O mais permissivo dos dois, que é approve-all</button>
+<button>Nenhum, o daemon recusa a configuração dupla</button>
+</div>
+
+<h2>O problema: dois agentes, uma pasta</h2>
+<p>Se você abrir duas sessões no Indices_Financeiros do jeito que fez até agora, as duas trabalham na <strong>mesma pasta</strong> e na <strong>mesma branch</strong>. Um agente edita o <code>date_converter.py</code> enquanto o outro roda os testes sobre o arquivo pela metade. Ou os dois editam o mesmo arquivo e um sobrescreve o outro.</p>
+<p>O worktree resolve isso. Ele é "um checkout Git vinculado dentro de um workspace do CompozyOS", com <strong>branch e arquivos próprios</strong>. Use um "quando agentes em paralelo precisam de diretórios de trabalho independentes no mesmo repositório".<a class="cite" href="https://compozy.com/docs/worktrees/">[worktrees]</a> Por baixo é o <code>git worktree</code> comum: um único <code>.git</code>, várias pastas com checkout.</p>
+
+<figure class="fig"><pre class="mermaid">
+flowchart LR
+sa(["sessão A"]):::accent --&gt; a
+sb(["sessão B"]):::accent --&gt; b
+subgraph repo["um só repositório Git · branches e commits compartilhados"]
+  direction TB
+  root["raiz · ~/projeto/Indices_Financeiros&lt;br/&gt;master · intocada"]:::muted
+  a["worktree paralelo-a&lt;br/&gt;branch própria · arquivos próprios"]
+  b["worktree paralelo-b&lt;br/&gt;branch própria · arquivos próprios"]
+end
+
+classDef ok fill:#e8f5ee,stroke:#1f7a4d,color:#14532d
+classDef bad fill:#fbeaea,stroke:#b3261e,color:#7f1d1d
+classDef accent fill:#7c5cff,stroke:#5b3fd1,color:#ffffff
+classDef muted fill:#f3f0e8,stroke:#c9c3b6,color:#6b6b70
+classDef q fill:#fff1e6,stroke:#d9822b,color:#1d1d1f
+</pre><figcaption>Cada sessão trabalha na sua cópia. Os arquivos de trabalho não são compartilhados.</figcaption></figure>
+<p class="score">Local padrão: <code>$COMPOZY_HOME/worktrees/&lt;workspace&gt;/&lt;nome&gt;</code>.<a class="cite" href="https://compozy.com/docs/worktrees/configuration/">[configuration]</a> O seu <code>worktree inspect</code> mostra o caminho exato.</p>
+
+<h3>O que é do worktree e o que continua sendo do workspace</h3>
+<table>
+<tr><th>Próprio de cada worktree</th><th>Herdado do workspace</th></tr>
+<tr><td>Branch e arquivos de trabalho</td><td>Identidade do projeto, agentes, skills, configuração e permissões<a class="cite" href="https://compozy.com/docs/worktrees/">[worktrees]</a></td></tr>
+</table>
+<p>Ou seja, um worktree <strong>não é outro workspace</strong>. É um "contexto de execução aninhado".<a class="cite" href="https://compozy.com/docs/worktrees/">[worktrees]</a> O seu <code>revisor</code> continua disponível dentro dele.</p>
+
+<h3>E o contexto? Cada sessão tem o seu</h3>
+<p>O worktree isola os <strong>arquivos</strong>. A <strong>conversa</strong> já era isolada antes dele: cada sessão tem o próprio processo do provider e o próprio histórico. O agente A não sabe o que você disse ao agente B. Eles só "se encontram" pelo que fica em disco: arquivos, commits e o AGENT.md/skills do workspace. Para levar a conversa de uma sessão para outra, é preciso pedir explicitamente com <code>session fork</code> (mesmo agente) ou <code>session continue --agent</code> (outro agente). Veja a tabela em <a href="../reference/contexto-sessoes.html">Contexto entre sessões</a>.</p>
+
+<h3>Uma sessão escolhe o lugar antes do primeiro prompt</h3>
+<p>Ao criar a sessão, você escolhe onde ela roda: a raiz do workspace, um worktree pronto ou um worktree novo.<a class="cite" href="https://compozy.com/docs/worktrees/navigation/">[navigation]</a> Na Web UI, isso fica no controle de ambiente do campo de mensagem: <strong>New worktree…</strong>, <strong>Use worktree…</strong> e <strong>Use workspace root</strong>.<a class="cite" href="https://compozy.com/docs/worktrees/navigation/">[navigation]</a> Pela CLI:</p>
+<pre><code>compozy session new --worktree paralelo-b ...        # worktree que já existe
+compozy session new --new-worktree paralelo-c ...    # cria e já vincula</code></pre>
+
+<h3>A limpeza tem travas</h3>
+<p>O <code>worktree remove</code> foi feito para não perder trabalho:<a class="cite" href="https://compozy.com/docs/worktrees/removal-and-recovery/">[removal]</a></p>
+<table>
+<tr><th>Situação</th><th>O que o remove faz</th></tr>
+<tr><td>Ainda há uma sessão ativa vinculada</td><td>Recusa com <code>worktree_session_active</code>. "A remoção nunca para sessões em silêncio."</td></tr>
+<tr><td>Há arquivos alterados ou commits não enviados</td><td>Recusa com <code>worktree_dirty_requires_force</code>. Você revisa e repete com <code>--force</code></td></tr>
+<tr><td>A branch</td><td>Fica, a menos que você peça <code>--delete-branch</code></td></tr>
+</table>
+
+<h2>Mão na massa</h2>
+<div class="warn">Os dois agentes vão rodar com o <code>general</code>, que usa o seu <code>approve-all</code>, ou seja, agem sem pedir licença. Por isso a tarefa é inofensiva: criar um arquivo de teste. Nada vai para o GitHub, e no fim tudo é apagado.</div>
+<ol class="steps">
+
+<li><strong>Confira o ponto de partida.</strong> A raiz precisa estar limpa e não pode ter worktrees:
+<pre><code>cd ~/projeto/Indices_Financeiros
+git status --short                 # vazio
+compozy worktree list              # (empty)</code></pre>
+<label class="check"><input type="checkbox"> Raiz limpa, nenhum worktree</label></li>
+
+<li><strong>Agente A, pela Web UI.</strong> Crie uma sessão nova no Indices_Financeiros com o agente <code>general</code>. <em>Antes de mandar o primeiro prompt</em>, abra o controle de ambiente do campo de mensagem, escolha <strong>New worktree…</strong> e dê o nome <code>paralelo-a</code>. Se a UI pedir uma branch, use <code>test/paralelo-a</code>, seguindo a sua regra de prefixos. O diálogo acompanha a criação até o estado <code>ready</code> e fecha sozinho.<a class="cite" href="https://compozy.com/docs/worktrees/create-and-adopt/">[create]</a>
+<div class="note">As docs citam os rótulos, mas não mostram a tela. Se o controle tiver outro nome ou estiver em outro lugar, me conte onde achou.</div>
+<label class="check"><input type="checkbox"> Sessão A criada no worktree <code>paralelo-a</code></label></li>
+
+<li><strong>Agente B, pela CLI.</strong> Agora em dois tempos, para você ver o estado <code>pending</code> virar <code>ready</code>:
+<pre><code>compozy worktree create paralelo-b --workspace Indices_Financeiros \
+  --base master --branch test/paralelo-b
+compozy worktree inspect paralelo-b --workspace Indices_Financeiros   # repita até "ready"
+compozy session new --workspace Indices_Financeiros --worktree paralelo-b \
+  --agent general --name paralelo-b</code></pre>
+<label class="check"><input type="checkbox"> Worktree B <code>ready</code> e sessão B criada</label></li>
+
+<li><strong>Dispare os dois quase juntos.</strong> Mande este prompt na sessão A:
+<pre><code>Crie o arquivo paralelo.txt na raiz do repositório com uma única linha:
+"sou o agente A". Depois rode pwd e git status --short e me mostre a saída.</code></pre>
+Logo em seguida, mande o mesmo prompt na sessão B, trocando <strong>A</strong> por <strong>B</strong>. Enquanto eles trabalham, alterne a lista de sessões entre <strong>List</strong> e <strong>Kanban</strong> e veja as duas rodando ao mesmo tempo.
+<label class="check"><input type="checkbox"> As duas sessões rodaram em paralelo</label>
+<label class="check"><input type="checkbox"> Os dois <code>pwd</code> mostraram pastas diferentes</label></li>
+
+<li><strong>Prove o isolamento.</strong> Mesmo nome de arquivo, três lugares:
+<pre><code>compozy worktree list --workspace Indices_Financeiros --refresh   # veja a coluna Dirty
+cat ~/.compozy/worktrees/Indices_Financeiros/paralelo-a/paralelo.txt   # ajuste o caminho
+cat ~/.compozy/worktrees/Indices_Financeiros/paralelo-b/paralelo.txt   # pelo inspect
+ls ~/projeto/Indices_Financeiros/paralelo.txt                          # deve dar "No such file"</code></pre>
+Para ver só o que uma sessão mudou, também dá para usar <code>compozy session changes &lt;id-da-sessão&gt; --scope uncommitted</code>.<a class="cite" href="https://compozy.com/docs/worktrees/navigation/">[navigation]</a>
+<label class="check"><input type="checkbox"> A tem "sou o agente A", B tem "sou o agente B" e a raiz não tem nada</label></li>
+
+<li><strong>Preveja antes de rodar.</strong> As duas sessões ainda estão ativas e há um arquivo novo em cada worktree. Escreva a sua aposta e só depois rode:
+<pre><code>compozy worktree remove paralelo-a --workspace Indices_Financeiros</code></pre>
+<label class="check"><input type="checkbox"> Minha aposta: ________ · Erro que veio: ________</label></li>
+
+<li><strong>Libere o caminho, de memória.</strong> Pare as duas sessões. Depois veja o que <em>seria</em> removido, sem remover:
+<pre><code>compozy worktree remove paralelo-a paralelo-b --workspace Indices_Financeiros --dry-run</code></pre>
+O resultado de cada item deve ser <code>refused</code> por causa do arquivo não commitado, com o risco listado.<a class="cite" href="https://compozy.com/docs/worktrees/removal-and-recovery/">[removal]</a>
+<label class="check"><input type="checkbox"> Sessões paradas; o dry-run mostrou o <code>paralelo.txt</code> como risco</label></li>
+
+<li><strong>Remova de verdade.</strong> Você revisou: o arquivo é descartável.
+<pre><code>compozy worktree remove paralelo-a paralelo-b --workspace Indices_Financeiros \
+  --force --delete-branch
+compozy worktree list --workspace Indices_Financeiros         # (empty)
+git -C ~/projeto/Indices_Financeiros branch --list 'test/paralelo-*'   # vazio</code></pre>
+<code>--delete-branch</code> nunca apaga a branch da raiz nem a branch padrão.<a class="cite" href="https://compozy.com/docs/worktrees/removal-and-recovery/">[removal]</a>
+<label class="check"><input type="checkbox"> Worktrees e branches de teste apagados; <code>master</code> intacta</label></li>
+</ol>
+
+<div class="note"><strong>Num trabalho de verdade</strong>, o passo 8 seria a <em>entrega</em>: <code>worktree exit</code> (o plano de saída) → <code>worktree commit --push</code> → <code>worktree pr</code>. Pela sua regra, o push e o PR só acontecem quando você pedir.<a class="cite" href="https://compozy.com/docs/worktrees/assisted-exit/">[exit]</a> O CompozyOS não faz merge nem rebase sozinho. Isso fica para uma próxima lição.</div>
+
+<h2>Cheque o que ficou</h2>
+
+<div class="quiz" data-answer="0" data-explain="Cada worktree tem os próprios arquivos de trabalho. O mesmo caminho em dois worktrees são dois arquivos diferentes.">
+<div class="q">1. Os agentes A e B editam o <code>date_converter.py</code>, cada um no seu worktree. O que acontece?</div>
+<button>Cada um altera a sua própria cópia do arquivo</button>
+<button>O último a salvar sobrescreve o que o outro fez</button>
+<button>O segundo agente fica bloqueado até o primeiro</button>
+<button>O CompozyOS mescla as duas edições num arquivo</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="O worktree herda do workspace a identidade, os agentes, as skills, a configuração e as permissões. Só a branch e os arquivos são dele.">
+<div class="q">2. Você abriu uma sessão num worktree. O agente <code>revisor</code> do projeto está disponível nela?</div>
+<button>Sim, agentes e skills vêm do workspace pai</button>
+<button>Não, cada worktree precisa dos próprios agentes</button>
+<button>Só se o AGENT.md estiver commitado no Git</button>
+<button>Só depois de registrar o worktree como projeto</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="A remoção nunca para sessões em silêncio. Primeiro você para a sessão, depois remove.">
+<div class="q">3. Você tenta remover um worktree que ainda tem uma sessão ativa vinculada. O que acontece?</div>
+<button>A remoção é recusada até você parar a sessão</button>
+<button>A sessão é parada sozinha e o worktree removido</button>
+<button>O worktree é removido e a sessão vai para a raiz</button>
+<button>A sessão é apagada junto com a pasta do worktree</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="Sem --delete-branch a branch fica. Com ele, só uma branch já mesclada é apagada, a não ser que você também passe --force.">
+<div class="q">4. Você removeu um worktree com <code>remove</code> sem nenhuma opção. O que aconteceu com a branch dele?</div>
+<button>Ela continua no repositório com os commits</button>
+<button>Ela foi apagada junto com a pasta do worktree</button>
+<button>Ela foi mesclada na master antes de sair dali</button>
+<button>Ela foi enviada ao GitHub para não se perder</button>
+</div>
+
+<div class="source"><strong>Fonte principal para ler:</strong> <a href="https://compozy.com/docs/worktrees/">Worktrees — docs oficiais</a>. É curta e tem o mapa da seção. Depois leia <a href="https://compozy.com/docs/worktrees/navigation/">Navigation</a> (como as sessões escolhem onde rodam) e <a href="https://compozy.com/docs/worktrees/removal-and-recovery/">Removal and recovery</a>.</div>
+
+<div class="note"><strong>Ficou alguma dúvida?</strong> Pergunte no chat. Me conte também: o placar, onde ficou o <strong>New worktree…</strong> na UI, qual branch ela criou para o A, a sua aposta e o erro do passo 6, e como as duas sessões apareceram no Kanban.</div>
+
+<p>Referência rápida: <a href="../reference/worktrees.html">Cola de worktrees</a> · <a href="../reference/comandos.html">Cola de comandos</a></p>
+
+<nav class="pager"><a href="0004-revisao-agendada.html">← Lição 4</a><a href="../index.html">Índice</a><a href="0006-sessao-ciclo-de-vida.html">Lição 6: sessão →</a></nav>
+<footer>Baseado nas docs do CompozyOS lidas em 2026-12-12 e na CLI local 0.8.7.</footer>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/vendor/mermaid.min.js"></script>
+<script src="../assets/diagram.js"></script>
+</body>
+</html>

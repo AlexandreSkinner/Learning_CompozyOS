@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CompozyOS — Curso prático</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="wide">
+
+<div class="intro">
+<div class="kicker">CompozyOS · Curso prático</div>
+<h1>Seus agentes de IA trabalhando nos seus projetos, e você no comando</h1>
+<p class="lede">Um curso curto, feito para o seu ambiente: CompozyOS no WSL2, Claude Code como provider e projetos reais como o Indices_Financeiros. Cada lição leva uns 15 minutos e termina com algo funcionando de verdade.</p>
+<p>A meta é usar o CompozyOS como <strong>painel de controle dos agentes</strong>: agentes que codam e revisam, rotinas que rodam sozinhas e vários agentes em paralelo, tudo acompanhado pela Web UI.</p>
+</div>
+
+<div class="sec-title">Lições</div>
+<div class="cards">
+
+<a class="card" href="lessons/0001-ligar-abrir-parar.html">
+  <div class="top">01 <span class="cat daemon">Daemon</span><span class="status feita">✓ Feita</span></div>
+  <h3>Ligar, abrir um projeto e parar</h3>
+  <p class="d">Ciclo completo: daemon → workspace → sessão → stop. A diferença entre stop, archive e remove.</p>
+  <div class="cmd">daemon start · workspace add · session stop</div>
+  <span class="arrow">→</span>
+</a>
+
+<a class="card" href="lessons/0002-agente-revisor.html">
+  <div class="top">02 <span class="cat agente">Agente</span><span class="status feita">✓ Feita</span></div>
+  <h3>Criar um agente revisor</h3>
+  <p class="d">Um AGENT.md com modelo fixo e approve-reads: ele lê à vontade e pede licença para mexer. Pendentes: o placar e o teste de recusar uma aprovação.</p>
+  <div class="cmd">AGENT.md · permissions: approve-reads</div>
+  <span class="arrow">→</span>
+</a>
+
+<a class="card" href="lessons/0003-agente-ou-skill.html">
+  <div class="top">03 <span class="cat skill">Skill</span><span class="status pronta">Pendente</span></div>
+  <h3>Agente ou skill? Quem age × como se faz</h3>
+  <p class="d">O agente guarda o que precisa ser garantido (modelo e permissões). A skill guarda o procedimento, que qualquer agente pode usar.</p>
+  <div class="cmd">.compozy/skills/revisao-indices/SKILL.md</div>
+  <span class="arrow">→</span>
+</a>
+
+<a class="card" href="lessons/0004-revisao-agendada.html">
+  <div class="top">04 <span class="cat automacao">Automação</span><span class="status pronta">Pendente</span></div>
+  <h3>Agendar o revisor toda segunda às 8h</h3>
+  <p class="d">Uma automação que abre uma sessão do revisor sozinha. Disparar na hora, ver o histórico e desligar.</p>
+  <div class="cmd">automation jobs · cron 0 8 * * 1</div>
+  <span class="arrow">→</span>
+</a>
+
+<a class="card" href="lessons/0005-agentes-em-paralelo.html">
+  <div class="top">05 <span class="cat paralelo">Paralelo</span><span class="status pronta">Pronta</span></div>
+  <h3>Dois agentes ao mesmo tempo, sem um pisar no outro</h3>
+  <p class="d">Cada agente no seu próprio worktree: mesmo arquivo, cópias diferentes. Limpar tudo passando pelas travas do remove.</p>
+  <div class="cmd">worktree create · session new --worktree · remove --force</div>
+  <span class="arrow">→</span>
+</a>
+
+<a class="card" href="lessons/0006-sessao-ciclo-de-vida.html">
+  <div class="top">06 <span class="cat daemon">Conceito</span><span class="status pronta">Pronta</span></div>
+  <h3>Sessão: onde todo agente roda, do nascimento ao remove</h3>
+  <p class="d">Os 4 estados, badges e catálogo; de onde nascem as sessões (você, automação, subagente, fork, continue, Loop); fork carrega a conversa, sessão nova não.</p>
+  <div class="cmd">session status · usage · fork · archive · remove</div>
+  <span class="arrow">→</span>
+</a>
+
+<a class="card" href="lessons/0007-loop-goal.html">
+  <div class="top">07 <span class="cat loop">Loop</span><span class="status pronta">Pronta</span></div>
+  <h3>Loop: o agente trabalha até provar que terminou</h3>
+  <p class="d">/goal com verify e constraints num worktree: date_converter de 95% para 100% de cobertura. Nível 2: o mesmo objetivo como Loop YAML com juiz que roda o pytest.</p>
+  <div class="cmd">/goal · verify: · loop validate · loop run --dry-run</div>
+  <span class="arrow">→</span>
+</a>
+
+<a class="card" href="lessons/0008-orquestracao.html">
+  <div class="top">08 <span class="cat paralelo">Orquestração</span><span class="status pronta">Pronta</span></div>
+  <h3>Orquestração: um agente divide, distribui e confere</h3>
+  <p class="d">O general como supervisor de dois subagentes em paralelo (um revisor só de leitura e um implementador em worktree). Subagente × spawn × orchestrator × Loop.</p>
+  <div class="cmd">subagent_delegate · isolation: worktree · session subagents</div>
+  <span class="arrow">→</span>
+</a>
+
+
+<a class="card next" href="lessons/0009-gatilho-webhook.html">
+  <div class="top">09 <span class="cat automacao">Gatilho</span><span class="status proxima">Nova</span></div>
+  <h3>Gatilho: o agente acorda quando outro sistema chama</h3>
+  <p class="d">Um webhook assinado no Indices_Financeiros: o coletor falha, o revisor investiga o log. E o daemon recusando pedidos falsos.</p>
+  <div class="cmd">triggers create --event webhook · HMAC · triggers history</div>
+  <span class="arrow">→</span>
+</a>
+
+</div>
+
+<div class="sec-title">Referência rápida</div>
+<div class="cards">
+<a class="card" href="reference/comandos.html">
+  <div class="top"><span class="cat ref">Cola</span></div>
+  <h3>Cola de comandos</h3>
+  <p class="d">Daemon, workspace, sessões e agentes no dia a dia.</p>
+  <span class="arrow">→</span>
+</a>
+<a class="card" href="reference/agent-md.html">
+  <div class="top"><span class="cat agente">Agente</span></div>
+  <h3>Anatomia do AGENT.md</h3>
+  <p class="d">Campos do frontmatter e onde o arquivo fica.</p>
+  <span class="arrow">→</span>
+</a>
+<a class="card" href="reference/onde-ficam-os-agentes.html">
+  <div class="top"><span class="cat agente">Anexo</span></div>
+  <h3>Onde ficam os agentes</h3>
+  <p class="d">O mapa de cada AGENT.md (global, extensões e projeto) e o que cada agente faz.</p>
+  <span class="arrow">→</span>
+</a>
+<a class="card" href="reference/skill-md.html">
+  <div class="top"><span class="cat skill">Skill</span></div>
+  <h3>Anatomia do SKILL.md</h3>
+  <p class="d">O esqueleto de uma skill e por que a descrição decide tudo.</p>
+  <span class="arrow">→</span>
+</a>
+<a class="card" href="reference/worktrees.html">
+  <div class="top"><span class="cat paralelo">Paralelo</span></div>
+  <h3>Cola de worktrees</h3>
+  <p class="d">Criar, vincular, entregar e remover, com as travas.</p>
+  <span class="arrow">→</span>
+</a>
+<a class="card" href="reference/orquestracao.html">
+  <div class="top"><span class="cat paralelo">Orquestração</span></div>
+  <h3>Cola de orquestração</h3>
+  <p class="d">Qual ferramenta usar, os parâmetros do subagente e os comandos.</p>
+  <span class="arrow">→</span>
+</a>
+<a class="card" href="reference/loops.html">
+  <div class="top"><span class="cat loop">Loop</span></div>
+  <h3>Cola de Loops e Goals</h3>
+  <p class="d">/goal, a estrutura do YAML, os comandos e os 12 estados.</p>
+  <span class="arrow">→</span>
+</a>
+<a class="card" href="reference/gatilhos.html">
+  <div class="top"><span class="cat automacao">Gatilho</span></div>
+  <h3>Cola de gatilhos e webhooks</h3>
+  <p class="d">Eventos, criação, URL, assinatura, respostas HTTP e comandos.</p>
+  <span class="arrow">→</span>
+</a>
+<a class="card" href="reference/sessao.html">
+  <div class="top"><span class="cat daemon">Conceito</span></div>
+  <h3>Sessão: estados e origens</h3>
+  <p class="d">Ciclo de vida, de onde nascem as sessões e os comandos para inspecionar.</p>
+  <span class="arrow">→</span>
+</a>
+<a class="card" href="reference/contexto-sessoes.html">
+  <div class="top"><span class="cat paralelo">Paralelo</span></div>
+  <h3>Contexto entre sessões</h3>
+  <p class="d">O que cada sessão guarda só para ela, o que é compartilhado e como passar a conversa adiante.</p>
+  <span class="arrow">→</span>
+</a>
+<a class="card" href="reference/agente-vs-skill.html">
+  <div class="top"><span class="cat ref">Decisão</span></div>
+  <h3>Agente × Skill</h3>
+  <p class="d">Quando usar cada um, numa tabela.</p>
+  <span class="arrow">→</span>
+</a>
+</div>
+
+<div class="intro">
+<div class="sec-title">Como usar</div>
+<ul>
+<li><strong>Faça os aquecimentos de memória.</strong> Errar ali é o que fixa o conteúdo.</li>
+<li><strong>Ao terminar, conte para o professor</strong> o placar e o que você viu na Web UI. É assim que a próxima lição é ajustada para você.</li>
+<li><strong>Ficou alguma dúvida?</strong> É só perguntar no chat (<code>/teach</code>).</li>
+</ul>
+<div class="source"><strong>Fonte principal:</strong> <a href="https://compozy.com/docs/">docs oficiais do CompozyOS</a>. Comece pelo <a href="https://compozy.com/docs/getting-started/quick-start/">Quick Start</a>.</div>
+</div>
+
+<footer>Atualizado em 2026-12-15 · CompozyOS CLI 0.8.8 · Workspace de estudo: <code>Treinamento</code></footer>
+</body>
+</html>

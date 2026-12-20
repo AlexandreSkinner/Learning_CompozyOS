@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lição 2 — Criar um agente revisor</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<div class="kicker">CompozyOS · Lição 2</div>
+<h1>Criar um agente revisor que só lê e pede licença para mexer</h1>
+<p class="lede">Ao final o Indices_Financeiros terá o seu próprio agente <code>revisor</code>. Ele lê o código à vontade, mas para editar ou rodar comandos precisa pedir a sua aprovação. Você vai provocar um pedido de aprovação e recusá-lo.</p>
+
+<h2>Aquecimento (sem olhar a Lição 1)</h2>
+<p class="score" id="quiz-score"></p>
+
+<div class="quiz" data-answer="0" data-explain="Sem --all, a listagem mostra só as sessões ativas. Stop guarda a sessão.">
+<div class="q">A. Uma sessão sumiu do <code>compozy session list</code>. Qual é a causa mais provável?</div>
+<button>Ela está parada e a listagem padrão esconde</button>
+<button>Ela foi apagada quando você rodou session stop</button>
+<button>O daemon arquivou ela sozinho depois de parada</button>
+<button>O workspace perdeu o registro e levou junto</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="remove apaga de vez. archive só tira da lista. stop só encerra o processo.">
+<div class="q">B. Qual comando apaga uma sessão e o histórico dela de vez?</div>
+<button><code>session remove</code></button>
+<button><code>session archive</code></button>
+<button><code>session stop</code></button>
+<button><code>daemon stop</code></button>
+</div>
+
+<h2>O que é um agente: um arquivo</h2>
+<p>Um agente é um arquivo <code>AGENT.md</code>. Ele tem um <strong>frontmatter</strong> YAML entre <code>---</code> (quem é, qual provider, modelo e permissões) e um <strong>corpo</strong> em Markdown, que vira o prompt de papel do agente. O corpo é obrigatório: um corpo vazio é rejeitado. Campos desconhecidos também fazem a validação falhar.<a class="cite" href="https://compozy.com/docs/agents/definitions/">[definitions]</a></p>
+
+<p>O <strong>lugar</strong> onde o arquivo fica define o alcance do agente. O primeiro encontrado vence, e os arquivos não são mesclados:<a class="cite" href="https://compozy.com/docs/agents/definitions/">[definitions]</a></p>
+<figure class="fig"><pre class="mermaid">
+flowchart TB
+q(["Sessão no Indices_Financeiros&lt;br/&gt;pede o agente revisor"]):::accent --&gt; p1
+p1["1º projeto&lt;br/&gt;.compozy/agents/revisor/AGENT.md"]
+p2["2º raízes extras registradas"]
+p3["3º global&lt;br/&gt;~/.compozy/agents/…/AGENT.md"]
+win(["usa este arquivo&lt;br/&gt;sem mesclar com os outros"]):::ok
+p1 --&gt;|não achou| p2 --&gt;|não achou| p3
+p1 --&gt;|achou| win
+p2 --&gt;|achou| win
+p3 --&gt;|achou| win
+
+classDef ok fill:#e8f5ee,stroke:#1f7a4d,color:#14532d
+classDef bad fill:#fbeaea,stroke:#b3261e,color:#7f1d1d
+classDef accent fill:#7c5cff,stroke:#5b3fd1,color:#ffffff
+classDef muted fill:#f3f0e8,stroke:#c9c3b6,color:#6b6b70
+classDef q fill:#fff1e6,stroke:#d9822b,color:#1d1d1f
+</pre><figcaption>O primeiro encontrado vence. Os arquivos não são mesclados.</figcaption></figure>
+
+<h3>Permissões: o campo que mais importa</h3>
+<p>Seu <code>config.toml</code> está em <code>approve-all</code>, mas o campo <code>permissions</code> do agente <em>sobrepõe</em> esse padrão.<a class="cite" href="https://compozy.com/docs/sessions/permissions/">[permissions]</a></p>
+<table>
+<tr><th>Modo</th><th>Rótulo na Web UI</th><th>Comportamento</th></tr>
+<tr><td><code>deny-all</code></td><td>Ask before every action</td><td>Bloqueia leitura, edição e terminal na hora, sem perguntar</td></tr>
+<tr><td><code>approve-reads</code></td><td>Ask before changes</td><td>Leitura liberada. Edições e comandos <strong>pedem aprovação</strong></td></tr>
+<tr><td><code>approve-edits</code></td><td>Accept edits</td><td>Edições liberadas. Os demais pedidos ainda dependem de aprovação</td></tr>
+<tr><td><code>approve-all</code></td><td>Full access</td><td>Age sem perguntar (é o seu padrão atual!)</td></tr>
+</table>
+<p>Um pedido sem resposta por 5 minutos é <strong>recusado</strong> automaticamente.<a class="cite" href="https://compozy.com/docs/sessions/permissions/">[permissions]</a> Para um revisor, <code>approve-reads</code> é o modo certo.</p>
+
+<h2>Mão na massa</h2>
+<ol class="steps">
+
+<li><strong>Ligue o daemon</strong>, de memória. Se precisar, a resposta está na <a href="../reference/comandos.html">cola</a>.
+<label class="check"><input type="checkbox"> Daemon rodando</label></li>
+
+<li><strong>Crie o arquivo do agente</strong> dentro do projeto:
+<pre><code>cd ~/projeto/Indices_Financeiros
+mkdir -p .compozy/agents/revisor
+cat &gt; .compozy/agents/revisor/AGENT.md &lt;&lt;'EOF'
+---
+name: revisor
+display_name: Revisor de Código
+description: Revisa o código do Indices_Financeiros sem modificar arquivos.
+provider: claude
+model: claude-opus-5-5
+reasoning_effort: high
+permissions: approve-reads
+---
+
+Você é o revisor de código do projeto Indices_Financeiros (Python; coleta
+de índices IGP-M, IGP-DI e IPCA por scraping, gravados em Oracle).
+
+- Antes de opinar, leia o CLAUDE.md, o CONTEXT.md e os arquivos envolvidos.
+- Liste primeiro bugs e riscos de corretude (datas de referência, lacunas,
+  meses pendentes) e só depois as sugestões.
+- Cite o arquivo e a função em cada achado.
+- Não altere arquivos. Se uma correção for necessária, descreva-a.
+- Responda em português, de forma concisa.
+EOF</code></pre>
+<p>O que cada campo faz: <code>name</code> precisa ser minúsculo (regex <code>^[a-z][a-z0-9_-]…</code>). <code>model</code> é o ID exato: se o provider não anunciar esse modelo, o prompt <em>falha</em> em vez de trocar de modelo sem avisar.<a class="cite" href="https://compozy.com/docs/agents/definitions/">[definitions]</a> Usei <code>claude-opus-5-5</code> porque é o único modelo listado no seu <code>config.toml</code>.</p>
+<label class="check"><input type="checkbox"> Arquivo criado</label></li>
+
+<li><strong>Confira se o daemon enxerga o agente:</strong>
+<pre><code>compozy agent list
+compozy agent info revisor</code></pre>
+Na Web UI, abra a aba <strong>Agents</strong> e veja se o "Revisor de Código" aparece. As docs citam um diálogo "New agent", mas não dizem se dá para editar o prompt pela UI. Explore e me conte.
+<label class="check"><input type="checkbox"> <code>revisor</code> aparece com provider, modelo e permissões certos</label></li>
+
+<li><strong>Abra uma sessão com o revisor e peça uma revisão.</strong> Na Web UI, clique no <strong>+</strong> ao lado de <code>Indices_Financeiros</code> e escolha o agente <code>revisor</code>. Se preferir a CLI:
+<pre><code>compozy session new --workspace Indices_Financeiros --agent revisor --name revisao-datas</code></pre>
+Prompt:
+<pre><code>Revise src/transformers/date_converter.py. Ele respeita a regra de que a
+data da cotação é o 1º dia do mês seguinte ao mês de referência?</code></pre>
+<div class="note"><strong>Confira o modelo:</strong> o card da sessão deve mostrar <strong>Opus</strong>, e não "Sonnet 5" como na Lição 1. Se aparecer outro modelo, ou se o prompt falhar, me mande um print. Isso mostra como a resolução de modelo funciona de verdade no seu ambiente.</div>
+<label class="check"><input type="checkbox"> Recebi a revisão, e o card mostra o modelo: ________</label></li>
+
+<li><strong>Provoque um pedido de aprovação.</strong> Na mesma sessão:
+<pre><code>Crie o arquivo teste_permissao.txt com o texto "oi".</code></pre>
+Como edições pedem aprovação nesse modo, o pedido deve ficar pendente. Procure-o no <strong>sino de notificações</strong> da Web UI e <strong>recuse</strong>.<a class="cite" href="https://compozy.com/docs/sessions/permissions/">[permissions]</a> Pela CLI seria <code>compozy session approve &lt;id&gt; --request-id … --turn-id … --decision reject-once</code>.
+<pre><code>ls ~/projeto/Indices_Financeiros/teste_permissao.txt   # deve dar "No such file"</code></pre>
+<label class="check"><input type="checkbox"> O pedido apareceu, eu recusei e o arquivo não foi criado</label></li>
+
+<li><strong>Encerre o dia</strong> na ordem segura (de memória).
+<label class="check"><input type="checkbox"> Sessão parada, depois o daemon</label></li>
+</ol>
+
+<div class="warn"><strong>Git:</strong> o projeto ganhou <code>.compozy/agents/revisor/AGENT.md</code> e <code>.compozy/workspace.toml</code>. As docs só dizem para manter os diretórios de agentes que você escreveu em controle de versão, para poder recuperá-los se forem apagados.<a class="cite" href="https://compozy.com/docs/agents/definitions/">[definitions]</a> Minha recomendação, que não vem das docs: <strong>versionar</strong> <code>.compozy/agents/</code> e colocar <code>.compozy/workspace.toml</code> no <code>.gitignore</code>, porque ele guarda o registro desta máquina. Faça isso numa branch, por exemplo <code>chore/agente-revisor-compozy</code>, quando quiser.</div>
+
+<h2>Cheque o que ficou</h2>
+
+<div class="quiz" data-answer="0" data-explain="O primeiro encontrado vence, e o projeto vem antes do global. Não há mescla.">
+<div class="q">1. Existe um <code>revisor</code> em <code>.compozy/agents/</code> do projeto e outro em <code>~/.compozy/agents/</code>. Qual deles vale numa sessão do Indices_Financeiros?</div>
+<button>O do projeto, pois o primeiro encontrado vence</button>
+<button>O global, pois a pasta home tem prioridade</button>
+<button>Os dois, com os campos mesclados num só</button>
+<button>Nenhum, o daemon recusa nomes de agente duplicados</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="Em approve-reads a leitura é liberada, e edições e comandos viram pedidos pendentes.">
+<div class="q">2. Com <code>permissions: approve-reads</code>, o agente tenta editar um arquivo. O que acontece?</div>
+<button>A edição fica pendente esperando a sua aprovação</button>
+<button>A edição é feita direto, sem perguntar nada</button>
+<button>A edição é recusada na hora, sem aviso</button>
+<button>A sessão é encerrada por violar a permissão</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="O timeout é de 5 minutos e resulta em reject-once.">
+<div class="q">3. Você não responde a um pedido de aprovação por 5 minutos. O que acontece?</div>
+<button>O pedido é recusado automaticamente uma vez</button>
+<button>O pedido é aprovado automaticamente uma vez</button>
+<button>A sessão para e espera você retomar</button>
+<button>O daemon reinicia a sessão do começo</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="O CompozyOS nunca troca um ID de modelo desconhecido por outro: o prompt falha.">
+<div class="q">4. Você colocou no <code>model:</code> um ID que o provider não anuncia. O que acontece?</div>
+<button>O prompt falha em vez de trocar de modelo</button>
+<button>O CompozyOS usa o modelo padrão sem avisar</button>
+<button>O CompozyOS escolhe o modelo parecido mais próximo</button>
+<button>O agente some da lista de agentes disponíveis</button>
+</div>
+
+<div class="source"><strong>Fonte principal para ler:</strong> <a href="https://compozy.com/docs/agents/definitions/">Agent Definitions — docs oficiais</a> (todos os campos do frontmatter). Depois leia <a href="https://compozy.com/docs/sessions/permissions/">Permissions</a>.</div>
+
+<div class="note"><strong>Ficou alguma dúvida?</strong> Pergunte no chat. Me conte também: o placar, o modelo que apareceu no card, como o pedido de aprovação apareceu na UI e o que a aba Agents permite fazer.</div>
+
+<p>Referência rápida: <a href="../reference/comandos.html">Cola de comandos</a> · <a href="../reference/agent-md.html">Anatomia do AGENT.md</a></p>
+
+<nav class="pager"><a href="0001-ligar-abrir-parar.html">← Lição 1</a><a href="../index.html">Índice</a><a href="0003-agente-ou-skill.html">Lição 3: agente ou skill? →</a></nav>
+<footer>Baseado nas docs do CompozyOS lidas em 2026-12-06 e na CLI local 0.8.3.</footer>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/vendor/mermaid.min.js"></script>
+<script src="../assets/diagram.js"></script>
+</body>
+</html>

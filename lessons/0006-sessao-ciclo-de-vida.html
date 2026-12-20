@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lição 6 — Sessão: o ciclo de vida</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<div class="kicker">CompozyOS · Lição 6 · Conceito-base</div>
+<h1>Sessão: onde todo agente roda, do nascimento ao fim</h1>
+<p class="lede">Agente, automação, subagente e worktree giram todos em torno de uma peça só: a <strong>sessão</strong>. Ao final você vai ter feito um raio-X de uma sessão real, provado que o <em>fork</em> carrega a conversa e uma sessão nova não, e levado uma sessão por todo o ciclo de vida. Leva uns 15 minutos.</p>
+
+<h2>Aquecimento (sem olhar a Lição 5)</h2>
+<p class="score" id="quiz-score"></p>
+
+<div class="quiz" data-answer="0" data-explain="Cada worktree tem os próprios arquivos de trabalho. Branches e commits são compartilhados pelo repositório.">
+<div class="q">A. Dois worktrees do mesmo projeto. O que eles compartilham?</div>
+<button>O repositório Git, com branches e commits</button>
+<button>Os arquivos de trabalho, com as edições</button>
+<button>A conversa das sessões vinculadas a eles</button>
+<button>Nada, cada um é um workspace separado</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="A remoção nunca para sessões em silêncio: primeiro pare a sessão, depois remova.">
+<div class="q">B. O <code>worktree remove</code> recusou com <code>worktree_session_active</code>. O que você faz?</div>
+<button>Para a sessão vinculada e tenta de novo</button>
+<button>Repete o comando com a opção --force</button>
+<button>Repete o comando com --delete-branch</button>
+<button>Reinicia o daemon para soltar a pasta</button>
+</div>
+
+<h2>Uma frase</h2>
+<p><strong>Tudo que executa um agente executa dentro de uma sessão.</strong> Pelas docs, a sessão é "o objeto de runtime que o CompozyOS gerencia" e amarra:<a class="cite" href="https://compozy.com/docs/sessions/lifecycle/">[lifecycle]</a></p>
+
+<figure class="fig"><pre class="mermaid">
+flowchart LR
+o1["você · UI / CLI"] --&gt; c(("cria"))
+o2["automação"] --&gt; c
+o3["agente pai"] --&gt; c
+o4["fork / continue"] --&gt; c
+o5["Loop"] --&gt; c
+c ==&gt; f["&lt;b&gt;SESSÃO sess-…&lt;/b&gt;&lt;br/&gt;&lt;br/&gt;agente · revisor + modelo&lt;br/&gt;workspace · Indices_Financeiros&lt;br/&gt;cwd · raiz ou worktree&lt;br/&gt;permissões · approve-reads&lt;br/&gt;histórico · events.db&lt;br/&gt;processo · Claude Code, só durante um prompt"]:::ficha
+c:::accent
+
+classDef ok fill:#e8f5ee,stroke:#1f7a4d,color:#14532d
+classDef bad fill:#fbeaea,stroke:#b3261e,color:#7f1d1d
+classDef accent fill:#7c5cff,stroke:#5b3fd1,color:#ffffff
+classDef muted fill:#f3f0e8,stroke:#c9c3b6,color:#6b6b70
+classDef q fill:#fff1e6,stroke:#d9822b,color:#1d1d1f
+classDef ficha fill:#f1edff,stroke:#7c5cff,stroke-width:2px,color:#1d1d1f
+</pre><figcaption>À esquerda, quem pode criar uma sessão. À direita, o que toda sessão carrega, não importa quem a criou.</figcaption></figure>
+
+
+<p>Duas consequências que você já viu:</p>
+<ul>
+<li><strong>O processo do provider vai e vem. O histórico fica.</strong> Uma sessão recém-criada está ativa, mas "sem processo ACP". O primeiro prompt é que liga o Claude Code.<a class="cite" href="https://compozy.com/docs/sessions/">[sessions]</a> Por isso <code>stop</code> não apaga nada.</li>
+<li><strong>A conversa é da sessão.</strong> Outra sessão, mesmo com o mesmo agente, começa do zero. Por isso a dúvida da Lição 5 tem essa resposta.</li>
+</ul>
+
+<h2>O ciclo de vida</h2>
+<p>São só <strong>quatro estados</strong>. O resto é <em>badge</em> ou metadado do catálogo:<a class="cite" href="https://compozy.com/docs/sessions/lifecycle/">[lifecycle]</a></p>
+
+<figure class="fig"><pre class="mermaid">
+stateDiagram-v2
+direction TB
+[*] --&gt; active : session new
+state active {
+  direction LR
+  idle --&gt; running : prompt
+  running --&gt; idle : terminou
+}
+active --&gt; stopping : stop
+stopping --&gt; stopped
+stopped --&gt; starting : prompt novo (mesmo histórico)
+starting --&gt; active
+stopped --&gt; arquivada : archive (só esconde)
+arquivada --&gt; stopped : unarchive
+stopped --&gt; [*] : remove (apaga)
+</pre><figcaption>4 estados: starting · active · stopping · stopped. idle e running são badges. Arquivar só esconde; remove apaga.</figcaption></figure>
+
+<table>
+<tr><th>Termo</th><th>É…</th><th>Significa</th></tr>
+<tr><td><code>starting</code></td><td>estado</td><td>Um prompt chegou numa sessão parada. O processo e o histórico estão sendo restaurados</td></tr>
+<tr><td><code>active</code></td><td>estado</td><td>Aceita prompts, com ou sem processo ligado no momento</td></tr>
+<tr><td><code>stopping</code></td><td>estado</td><td>O stop foi aceito e a sessão está sendo drenada</td></tr>
+<tr><td><code>stopped</code></td><td>estado</td><td>Processo encerrado. Leituras continuam disponíveis e um prompt novo a religa</td></tr>
+<tr><td><code>idle</code> · <code>running</code></td><td>badge</td><td>Ativa e parada esperando você · ativa e trabalhando</td></tr>
+<tr><td><code>needs-attention</code></td><td>badge</td><td>Houve uma falha (<code>failure</code>: startup, o processo caiu, timeout). "failed" <strong>não</strong> é estado</td></tr>
+<tr><td>arquivada</td><td>metadado</td><td>Só sai da lista. Por padrão, só uma sessão <code>stopped</code> pode ser arquivada</td></tr>
+<tr><td>removida</td><td>fim</td><td>Para a sessão se preciso e apaga o registro e a pasta <code>~/.compozy/sessions/&lt;id&gt;/</code></td></tr>
+</table>
+
+<h2>De onde nascem as sessões</h2>
+<table>
+<tr><th>Origem</th><th>Como nasce</th><th>Detalhe que importa</th></tr>
+<tr><td>Você</td><td>UI (<strong>+</strong>) ou <code>session new</code></td><td>Tipo <code>user</code>. É esta aula, por exemplo</td></tr>
+<tr><td>Automação</td><td>Um job ou trigger dispara</td><td>Cada disparo grava um <em>run</em>. A sessão "sai da lista e do board quando termina sem erro".<a class="cite" href="https://compozy.com/docs/automation/">[automation]</a> As docs não dizem se é uma sessão nova por run. A Lição 4 observa isso</td></tr>
+<tr><td>Subagente</td><td>Um agente delega uma tarefa</td><td>"Uma segunda sessão de agente que o agente da sua sessão inicia para uma tarefa." Parar o pai para os filhos. As aprovações ficam no filho<a class="cite" href="https://compozy.com/docs/sessions/subagents/">[subagents]</a></td></tr>
+<tr><td>Spawn</td><td><code>compozy spawn … --ttl-seconds</code></td><td>Tipo <code>spawned</code>: tem prazo de validade (TTL) obrigatório, profundidade 1 e no máximo 5 filhos. Para junto com o pai<a class="cite" href="https://compozy.com/docs/sessions/safe-spawn/">[safe-spawn]</a></td></tr>
+<tr><td>Fork</td><td><strong>Fork from here</strong> ou <code>session fork</code></td><td>Sessão nova com o <strong>mesmo agente</strong> e a conversa copiada. A original não muda</td></tr>
+<tr><td>Continue</td><td><code>session continue --agent X</code></td><td>Sessão nova com <strong>outro agente</strong>, que recebe a conversa como histórico</td></tr>
+<tr><td>Loop</td><td>Um Loop/Goal roda</td><td>Tipo <code>system</code>, com a sua sessão registrada como origem</td></tr>
+</table>
+<p>Fork e continue criam sessões <strong>de nível superior</strong>, sem pai. Subagente e spawn criam <strong>filhos</strong>, que aparecem aninhados e com a coluna <em>Parent</em> preenchida.<a class="cite" href="https://compozy.com/docs/sessions/">[sessions]</a></p>
+
+<h2>Mão na massa</h2>
+<ol class="steps">
+
+<li><strong>Raio-X desta aula.</strong> Esta conversa comigo é uma sessão. Ache-a e abra a "ficha" dela:
+<pre><code>compozy session list --all --all-workspaces        # ache a do projeto Treinamento
+ls ~/.compozy/sessions/&lt;id&gt;/                      # meta.json + events.db
+python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print({k:d[k] for k in ('agent_name','session_type','state','cwd','runtime_status')})" ~/.compozy/sessions/&lt;id&gt;/meta.json
+compozy session usage &lt;id&gt;                         # tokens e janela de contexto</code></pre>
+<label class="check"><input type="checkbox"> Tipo: ______ · Estado: ______ · Contexto usado: ____%</label></li>
+
+<li><strong>Fork: a conversa vai junto?</strong> A sua revisão da Lição 2 (<em>"Revisão de corretude dos índices financeiros"</em>, agente <code>revisor</code>) está <code>stopped</code>. Faça um fork dela, pela UI (<strong>Fork from here</strong> na última mensagem) ou pela CLI:
+<pre><code>compozy session fork sess-9ac6c6bc8932eff2 --name fork-revisao</code></pre>
+No fork, pergunte: <code>Qual foi o achado mais importante da sua revisão? Responda sem ler arquivos.</code>
+<label class="check"><input type="checkbox"> Minha aposta: ele lembra / não lembra · Resultado: ______</label></li>
+
+<li><strong>Sessão nova: e agora?</strong> Crie uma sessão <em>nova</em> do <code>revisor</code> no Indices_Financeiros, pelo <strong>+</strong> na UI, e faça a mesma pergunta.
+<label class="check"><input type="checkbox"> Minha aposta: ele lembra / não lembra · Resultado: ______</label></li>
+
+<li><strong>Observe os estados.</strong> Antes e logo depois de mandar um prompt numa sessão parada, rode:
+<pre><code>compozy session status &lt;id&gt;      # veja State, Badge e Health</code></pre>
+<label class="check"><input type="checkbox"> Vi stopped → (starting) → active/running</label></li>
+
+<li><strong>Feche o ciclo, de memória.</strong> Leve o fork até o fim: pare, arquive, confira onde ele aparece (e onde não aparece) e remova. A sessão nova do passo 3 só precisa ser parada e arquivada.
+<label class="check"><input type="checkbox"> O fork só apareceu com a opção ______ depois de arquivado</label>
+<label class="check"><input type="checkbox"> Fork removido; a pasta dele sumiu de <code>~/.compozy/sessions/</code></label></li>
+</ol>
+
+<h2>Cheque o que ficou</h2>
+
+<div class="quiz" data-answer="0" data-explain="idle é badge. A sessão está active, só sem prompt rodando, e o processo do provider pode estar desligado.">
+<div class="q">1. O card mostra a sessão como <em>idle</em>. Qual é o estado dela no ciclo de vida?</div>
+<button>active, apenas sem nenhum prompt rodando</button>
+<button>stopped, com o processo do agente parado</button>
+<button>stopping, drenando o trabalho que sobrou</button>
+<button>starting, restaurando o histórico salvo</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="fork mantém o agente e copia a conversa. continue troca o agente e também leva a conversa como histórico.">
+<div class="q">2. Você quer que o <code>general</code> implemente o que o <code>revisor</code> achou, sem repetir a explicação. O que usa?</div>
+<button>session continue com --agent general</button>
+<button>session fork da sessão do revisor</button>
+<button>session new com o agente general</button>
+<button>session archive e depois unarchive</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="Por padrão só uma sessão stopped pode ser arquivada. Use --stop para parar e arquivar de uma vez.">
+<div class="q">3. Você tenta arquivar uma sessão que está rodando, sem nenhuma opção. O que acontece?</div>
+<button>É recusado, só sessão parada é arquivada</button>
+<button>Ela é parada e arquivada automaticamente</button>
+<button>Ela é arquivada e continua rodando oculta</button>
+<button>Ela é removida junto com todo o histórico</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="Subagentes são sessões filhas: parar o pai para os subagentes que estão rodando.">
+<div class="q">4. Uma sessão delegou trabalho a dois subagentes. Você para a sessão principal. E os subagentes?</div>
+<button>Param junto, porque são sessões filhas dela</button>
+<button>Continuam rodando até terminar a tarefa toda</button>
+<button>Viram sessões principais sem nenhum pai ativo</button>
+<button>São removidos com o histórico do que fizeram</button>
+</div>
+
+<div class="source"><strong>Fonte principal para ler:</strong> <a href="https://compozy.com/docs/sessions/lifecycle/">Session lifecycle — docs oficiais</a> (estados, falhas, archive e remove). Depois leia <a href="https://compozy.com/docs/sessions/">Sessions</a> (criação, fork, continue) e <a href="https://compozy.com/docs/sessions/subagents/">Subagents</a>.</div>
+
+<div class="note"><strong>Ficou alguma dúvida?</strong> Pergunte no chat. Me conte também: o placar, as duas apostas (passos 2 e 3) e os resultados, e o % de contexto desta aula.</div>
+
+<p>Referência rápida: <a href="../reference/sessao.html">Sessão: estados e origens</a> · <a href="../reference/contexto-sessoes.html">Contexto entre sessões</a> · <a href="../reference/comandos.html">Cola de comandos</a></p>
+
+<nav class="pager"><a href="0005-agentes-em-paralelo.html">← Lição 5</a><a href="../index.html">Índice</a><a href="0007-loop-goal.html">Lição 7: Loop →</a></nav>
+<footer>Baseado nas docs do CompozyOS lidas em 2026-12-12 e na CLI local 0.8.7.</footer>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/vendor/mermaid.min.js"></script>
+<script src="../assets/diagram.js"></script>
+</body>
+</html>

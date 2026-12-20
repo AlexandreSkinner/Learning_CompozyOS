@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lição 7 — Loop: trabalhar até ficar verde</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<div class="kicker">CompozyOS · Lição 7</div>
+<h1>Loop: o agente trabalha até provar que terminou</h1>
+<p class="lede">Até aqui, um agente responde e para. Você é quem confere se ficou certo. Com um <strong>Goal</strong>, você dá um objetivo e um critério de pronto, e o CompozyOS faz o agente iterar até um <em>juiz</em> confirmar. Ao final, o <code>date_converter.py</code> do Indices_Financeiros vai sair de <strong>95%</strong> para <strong>100%</strong> de cobertura de testes, sem você conduzir turno a turno. Leva uns 20 minutos.</p>
+
+<h2>Aquecimento (sem olhar as Lições 5 e 6)</h2>
+<p class="score" id="quiz-score"></p>
+
+<div class="quiz" data-answer="0" data-explain="idle é badge. O estado é active, só que sem prompt rodando.">
+<div class="q">A. Uma sessão aparece como <em>idle</em>. Qual é o estado dela no ciclo de vida?</div>
+<button>active, apenas sem nenhum prompt rodando</button>
+<button>stopped, com o processo do agente parado</button>
+<button>stopping, drenando o trabalho que sobrou</button>
+<button>starting, restaurando o histórico salvo</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="O session new não tem --branch. Para escolher a branch, crie o worktree antes com worktree create --branch e depois use session new --worktree.">
+<div class="q">B. Você quer uma sessão num worktree com a branch <code>test/x</code>. Qual é o caminho?</div>
+<button>worktree create --branch e session new --worktree</button>
+<button>session new --branch test/x direto no workspace</button>
+<button>session fork da sessão atual para a branch test/x</button>
+<button>git checkout test/x na raiz e depois session new</button>
+</div>
+
+<h2>A ideia: objetivo → verificar → encerrar</h2>
+<p>Pelas docs, um Loop é "uma definição nomeada e reutilizável de trabalho que busca um objetivo, se autocorrige e tem limites". O daemon é dono da execução, roda sem ninguém olhando e "sempre termina com um resultado nomeado".<a class="cite" href="https://compozy.com/docs/loops/">[loops]</a> Todo Loop responde a quatro perguntas: <strong>qual é o objetivo</strong>, <strong>como verificar</strong>, <strong>quando parar</strong> e <strong>como termina</strong>. Iterar é o que acontece quando a verificação diz "ainda não".<a class="cite" href="https://compozy.com/docs/loops/">[loops]</a></p>
+
+<figure class="fig"><pre class="mermaid">
+flowchart LR
+obj(["objetivo"]):::accent --&gt; work["agente trabalha&lt;br/&gt;1 turno"]
+work --&gt; judge{"juiz&lt;br/&gt;verifica"}:::q
+judge --&gt;|pronto| done(["done ✓"]):::ok
+judge --&gt;|ainda não| lim{"turnos&lt;br/&gt;acabaram?"}:::q
+lim --&gt;|não| work
+lim --&gt;|sim| ex(["exhausted"]):::bad
+
+classDef ok fill:#e8f5ee,stroke:#1f7a4d,color:#14532d
+classDef bad fill:#fbeaea,stroke:#b3261e,color:#7f1d1d
+classDef accent fill:#7c5cff,stroke:#5b3fd1,color:#ffffff
+classDef muted fill:#f3f0e8,stroke:#c9c3b6,color:#6b6b70
+classDef q fill:#fff1e6,stroke:#d9822b,color:#1d1d1f
+</pre><figcaption>Objetivo → verificar → encerrar. O Loop sempre termina com um resultado nomeado.</figcaption></figure>
+
+<h3>Onde o Loop se encaixa no que você já sabe</h3>
+<table>
+<tr><th>Peça</th><th>Responde a…</th></tr>
+<tr><td>Sessão (Lição 6)</td><td><strong>Onde</strong> o agente roda e com qual conversa</td></tr>
+<tr><td>Automação (Lição 4)</td><td><strong>Quando</strong> o trabalho começa, sem você</td></tr>
+<tr><td>Worktree (Lição 5)</td><td><strong>Em qual cópia</strong> dos arquivos</td></tr>
+<tr><td><strong>Loop / Goal</strong></td><td><strong>Até quando</strong> continuar e <strong>como provar</strong> que terminou</td></tr>
+</table>
+<p>As peças se combinam. Um Loop roda <em>em sessões</em>: o juiz trabalha em sessões <code>system</code> escondidas.<a class="cite" href="https://compozy.com/docs/loops/goals/">[goals]</a> E um Loop pode ser disparado por horário ou evento, usando as mesmas primitivas das automações.<a class="cite" href="https://compozy.com/docs/loops/">[loops]</a></p>
+
+<h3>Duas portas de entrada</h3>
+<table>
+<tr><th></th><th><code>/goal</code> numa sessão</th><th>Loop definido em YAML</th></tr>
+<tr><td>Onde</td><td>Digitado no campo de mensagem de uma sessão existente</td><td>Arquivo em <code>.compozy/loops/</code> do projeto<a class="cite" href="https://compozy.com/docs/loops/dsl-reference/">[dsl]</a></td></tr>
+<tr><td>Juiz</td><td>Sempre um <strong>agente-juiz</strong>. O texto do <code>verify:</code> vira rubrica e <strong>nunca</strong> é executado como comando<a class="cite" href="https://compozy.com/docs/loops/goals/">[goals]</a></td><td>Pode ser um <strong>comando</strong> de verdade (<code>type: command</code>, sucesso = código de saída 0), um agente-juiz ou outros<a class="cite" href="https://compozy.com/docs/loops/goal-node/">[goal-node]</a></td></tr>
+<tr><td>Bom para</td><td>Uma tarefa de hoje, rápido</td><td>Rotina repetível, agendável e com prova objetiva</td></tr>
+</table>
+
+<h3>Como um Loop termina</h3>
+<table>
+<tr><td><code>done</code></td><td>Objetivo verificado. <strong>O único sucesso</strong></td></tr>
+<tr><td><code>no-op</code></td><td>Rodou e não havia nada a fazer</td></tr>
+<tr><td><code>blocked</code></td><td>Faltou algo externo (dependência, credencial) ou um humano rejeitou</td></tr>
+<tr><td><code>failed</code></td><td>Erro irrecuperável</td></tr>
+<tr><td><code>canceled</code></td><td>Você cancelou</td></tr>
+<tr><td><code>exhausted</code></td><td>Acabaram os turnos ou iterações antes do objetivo</td></tr>
+<tr><td><code>stalled</code></td><td>Sem progresso: o mesmo bloqueio se repete ou há falhas seguidas</td></tr>
+</table>
+<p>Em andamento, o Loop pode estar <code>running</code>, <code>paused</code> ou <code>needs-approval</code> (esperando você, por exemplo para liberar mais turnos).<a class="cite" href="https://compozy.com/docs/loops/guardrails/">[guardrails]</a> O CompozyOS nunca "arredonda" <code>exhausted</code> ou <code>blocked</code> para sucesso.</p>
+
+<h2>Mão na massa</h2>
+<ol class="steps">
+
+<li><strong>Veja o vermelho.</strong> Este é o comando que prova se a tarefa terminou. Hoje ele falha:
+<pre><code>cd ~/projeto/Indices_Financeiros
+venv/bin/python -m pytest tests/test_date_converter.py -q -o addopts="" \
+  --cov=src.transformers.date_converter --cov-report=term-missing --cov-fail-under=100</code></pre>
+O <code>-o addopts=""</code> desliga as opções de cobertura do seu <code>pytest.ini</code>, que mediriam o <code>src</code> inteiro.
+<label class="check"><input type="checkbox"> FAIL, 95%, faltam as linhas ______</label></li>
+
+<li><strong>Prepare um lugar isolado, de memória.</strong> O agente vai editar testes, então ele não trabalha na <code>master</code>. Crie um worktree <code>goal-cobertura</code> com a branch <code>test/goal-cobertura</code> a partir da <code>master</code>. Depois abra nele uma sessão do <code>general</code> chamada <code>goal-cobertura</code>.
+<div class="warn"><strong>Pegadinha:</strong> o <code>venv/</code> está no <code>.gitignore</code>, então ele <strong>não</strong> existe no worktree. Dentro do worktree, use o Python da raiz pelo caminho completo: <code>~/projeto/Indices_Financeiros/venv/bin/python</code>.</div>
+<label class="check"><input type="checkbox"> Worktree <code>ready</code> e sessão criada nele</label></li>
+
+<li><strong>Dê o objetivo.</strong> Na sessão, pela Web UI, mande uma única mensagem com três partes: o objetivo nas primeiras linhas e as cláusulas <code>verify:</code> e <code>constraints:</code> em linhas próprias, em minúsculas:<a class="cite" href="https://compozy.com/docs/loops/goals/">[goals]</a>
+<pre><code>/goal Escreva testes em tests/test_date_converter.py até que
+src/transformers/date_converter.py chegue a 100% de cobertura. Antes de
+encerrar, rode o comando abaixo e mostre a saída completa:
+~/projeto/Indices_Financeiros/venv/bin/python -m pytest tests/test_date_converter.py -q -o addopts="" --cov=src.transformers.date_converter --cov-report=term-missing --cov-fail-under=100
+verify: a saída do comando mostra todos os testes passando e 100% de cobertura
+constraints: não altere nenhum arquivo dentro de src/</code></pre>
+Repare no que acontece: o objetivo exige que o agente <em>mostre a prova</em>, porque o juiz do <code>/goal</code> lê evidências, não roda comandos.
+<label class="check"><input type="checkbox"> O Goal começou</label></li>
+
+<li><strong>Observe sem mexer.</strong> No cabeçalho da sessão aparecem o status, o medidor de turnos, o estado do contexto e um link para o <em>Run</em>. Abra <strong>Verification sessions</strong> para ler o que o juiz pensou.<a class="cite" href="https://compozy.com/docs/loops/goals/">[goals]</a> Pela CLI:
+<pre><code>compozy session goal status &lt;id-da-sessão&gt;
+compozy loop runs --origin session --workspace Indices_Financeiros</code></pre>
+<label class="check"><input type="checkbox"> Turnos usados: ____ · Resultado final: ________</label></li>
+
+<li><strong>Confira você mesmo.</strong> Não confie só no juiz:
+<pre><code>cd ~/.compozy/worktrees/Indices_Financeiros/goal-cobertura    # confira o caminho com worktree inspect
+~/projeto/Indices_Financeiros/venv/bin/python -m pytest tests/test_date_converter.py -q -o addopts="" \
+  --cov=src.transformers.date_converter --cov-report=term-missing --cov-fail-under=100
+git status --short          # a restrição foi respeitada? só tests/ mudou?</code></pre>
+<label class="check"><input type="checkbox"> 100% e só <code>tests/</code> alterado</label></li>
+
+<li><strong>Nível 2 (opcional): o mesmo objetivo como Loop com juiz de verdade.</strong> Salve em <code>~/projeto/Indices_Financeiros/.compozy/loops/cobertura-date-converter.yaml</code>. Eu validei este arquivo com <code>compozy loop validate</code> na sua CLI 0.8.7:
+<pre><code>apiVersion: compozy.loop/v1
+kind: Loop
+meta:
+  name: cobertura-date-converter
+start:
+  - kind: cli
+contract:
+  goal: "date_converter.py com 100% de cobertura de testes"
+  definition_of_done: "pytest de tests/test_date_converter.py passa com 100% de cobertura"
+  iteration_cap: 1
+graph:
+  nodes:
+    - id: cobrir
+      class: action
+      kind: goal
+      params:
+        agent: general
+        objective: "Escreva testes em tests/test_date_converter.py até src/transformers/date_converter.py ter 100% de cobertura. Não altere src/."
+        judge:
+          - id: testes_verdes
+            type: command        # o juiz RODA isto; sucesso = exit 0
+            check: "venv/bin/python -m pytest tests/test_date_converter.py -q -o addopts='' --cov=src.transformers.date_converter --cov-fail-under=100"
+            expect: exit_zero
+        max_turns: 5
+        on_exhausted: halt     # ou escalate: pede a sua aprovação para mais turnos
+        output_schema:
+          type: object
+          required: [status]
+          properties:
+            status: { type: string, enum: [complete, blocked] }</code></pre>
+<pre><code>compozy loop validate --file .compozy/loops/cobertura-date-converter.yaml
+compozy loop run --name cobertura-date-converter --workspace Indices_Financeiros --dry-run</code></pre>
+Só o <code>--dry-run</code>. Ele mostra o plano sem gastar tokens.<a class="cite" href="https://compozy.com/docs/loops/authoring/">[authoring]</a> <strong>Não rode de verdade ainda.</strong> Este Loop não escolhe worktree, então editaria a <code>master</code> na raiz. Para isso existe <code>params.environment: {mode: per_run}</code>, que cria um worktree novo a cada execução. Veja a <a href="../reference/loops.html">cola</a>.
+<label class="check"><input type="checkbox"> Validou e o dry-run mostrou o plano</label></li>
+
+<li><strong>Decida o destino.</strong> Os testes novos são bons? Guarde a branch para um PR quando você pedir (Lição 5: <code>worktree exit</code> → <code>commit</code> → <code>pr</code>), ou descarte. Antes, pare a sessão. O resto, de memória.
+<label class="check"><input type="checkbox"> Guardei a branch / descartei tudo</label></li>
+</ol>
+
+<h2>Cheque o que ficou</h2>
+
+<div class="quiz" data-answer="0" data-explain="No /goal, o texto do verify: vira rubrica do agente-juiz e nunca é executado. Para o juiz rodar um comando, use um Loop com judge do tipo command.">
+<div class="q">1. Você escreveu <code>verify: pytest passa</code> num <code>/goal</code>. Quem roda o pytest?</div>
+<button>Ninguém, o verify vira rubrica para o juiz</button>
+<button>O juiz, que executa o verify como um comando</button>
+<button>O daemon, que roda o verify depois de cada turno</button>
+<button>A automação, que agenda o verify para mais tarde</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="exhausted: o limite de turnos acabou antes do objetivo. Não é sucesso. Com on_exhausted: escalate, o Loop pararia em needs-approval esperando você.">
+<div class="q">2. O Goal gastou todos os turnos e a cobertura ficou em 98%. Qual é o resultado?</div>
+<button>exhausted, os turnos acabaram antes do fim</button>
+<button>done, porque quase todo o objetivo foi feito</button>
+<button>failed, porque o comando terminou com erro</button>
+<button>stalled, porque o agente parou de trabalhar</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="A automação decide quando começa. O Loop decide até quando continua e como provar que terminou. Um Loop pode ser disparado por horário.">
+<div class="q">3. "Toda segunda, rode os testes e corrija até ficarem verdes." Quais peças você usa?</div>
+<button>Um Loop com juiz de comando e início agendado</button>
+<button>Só uma automação com o agente revisor às 8h</button>
+<button>Só uma skill com o passo a passo de correção</button>
+<button>Só um fork da sessão que corrigiu os testes</button>
+</div>
+
+<div class="source"><strong>Fonte principal para ler:</strong> <a href="https://compozy.com/docs/loops/">Loops — visão geral (docs oficiais)</a>, as quatro perguntas do contrato. Depois leia <a href="https://compozy.com/docs/loops/goals/">Operate a Goal from a session</a> e <a href="https://compozy.com/docs/loops/guardrails/">Guardrails and outcomes</a>.</div>
+
+<div class="note"><strong>Ficou alguma dúvida?</strong> Pergunte no chat. Me conte também: o placar, quantos turnos o Goal usou, o resultado, se a restrição foi respeitada e o que apareceu em <em>Verification sessions</em>.</div>
+
+<p>Referência rápida: <a href="../reference/loops.html">Cola de Loops e Goals</a> · <a href="../reference/sessao.html">Sessão: estados e origens</a> · <a href="../reference/worktrees.html">Cola de worktrees</a></p>
+
+<nav class="pager"><a href="0006-sessao-ciclo-de-vida.html">← Lição 6</a><a href="../index.html">Índice</a><a href="0008-orquestracao.html">Lição 8: orquestração →</a></nav>
+<footer>Baseado nas docs do CompozyOS lidas em 2026-12-12 e na CLI local 0.8.7. O YAML foi validado localmente.</footer>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/vendor/mermaid.min.js"></script>
+<script src="../assets/diagram.js"></script>
+</body>
+</html>

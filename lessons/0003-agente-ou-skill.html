@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lição 3 — Agente ou skill?</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<div class="kicker">CompozyOS · Lição 3</div>
+<h1>Agente ou skill? Separar <em>quem age</em> de <em>como se faz</em></h1>
+<p class="lede">Você percebeu algo certo: boa parte do corpo do <code>revisor</code> é um passo a passo, e isso combina com uma skill. Nesta lição você vai dividir o revisor em duas partes. O <strong>agente</strong> fica com o que precisa ser garantido: modelo e permissão de só ler. A <strong>skill</strong> fica com o checklist de revisão, que qualquer agente pode usar.</p>
+
+<h2>Aquecimento (sem olhar a Lição 2)</h2>
+<p class="score" id="quiz-score"></p>
+
+<div class="quiz" data-answer="0" data-explain="Em approve-reads a leitura é liberada, e edições e comandos ficam pendentes até você aprovar.">
+<div class="q">A. O <code>revisor</code> usa <code>permissions: approve-reads</code>. Ele tenta rodar <code>pytest</code>. O que acontece?</div>
+<button>Fica pendente até você aprovar o comando</button>
+<button>Roda direto, porque só lê os arquivos</button>
+<button>É bloqueado na hora, sem perguntar nada</button>
+<button>A sessão é encerrada por violar a regra</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="Mudanças no AGENT.md valem para as próximas sessões. A sessão aberta mantém a definição com que começou.">
+<div class="q">B. Você editou o AGENT.md com uma sessão do revisor aberta. Quando a mudança vale?</div>
+<button>Só nas sessões criadas depois da edição</button>
+<button>Na hora, inclusive na sessão já aberta</button>
+<button>Só depois de reiniciar o daemon inteiro</button>
+<button>Só depois de registrar o workspace de novo</button>
+</div>
+
+<h2>A diferença em uma frase</h2>
+<table>
+<tr><th></th><th>Agente (<code>AGENT.md</code>)</th><th>Skill (<code>SKILL.md</code>)</th></tr>
+<tr><td>Responde a</td><td><strong>Quem</strong> roda a sessão e com quais poderes</td><td><strong>Como</strong> fazer uma tarefa</td></tr>
+<tr><td>Define</td><td>provider, modelo, esforço, <strong>permissões</strong>, ferramentas</td><td>só instruções em texto e arquivos de apoio</td></tr>
+<tr><td>Quando entra</td><td>Na criação da sessão. Uma sessão tem <strong>um</strong> agente</td><td>Sob demanda. No início, o agente recebe só o nome e a descrição. O texto completo é lido quando a tarefa pede</td></tr>
+<tr><td>Quem usa</td><td>A sessão aberta com ele</td><td>Qualquer agente do workspace</td></tr>
+</table>
+<p>Pelas docs, um agente "diz ao CompozyOS qual agente iniciar e qual prompt inicial dar a ele".<a class="cite" href="https://compozy.com/docs/agents/definitions/">[definitions]</a> Uma skill é um "conjunto reutilizável de instruções": uma pasta com um <code>SKILL.md</code>. A sessão recebe um catálogo só com os nomes e as descrições, e o agente lê o texto completo com a ferramenta <code>compozy__skill_view</code> quando precisa.<a class="cite" href="https://compozy.com/docs/skills/">[skills]</a></p>
+
+<h3>Por que o revisor continua sendo um agente</h3>
+<p>Uma skill é só texto. "Não altere arquivos" escrito numa skill é um <em>pedido</em>. Já o <code>permissions: approve-reads</code> do agente é uma <em>trava</em>: o CompozyOS não executa a edição sem a sua aprovação.<a class="cite" href="https://compozy.com/docs/sessions/permissions/">[permissions]</a> Na Lição 2 você precisou mandar "não altere nada" no meio da revisão. Quem garante isso é a permissão, não o texto. Além disso, uma automação agendada aponta para um <strong>agente</strong> (<code>--agent</code>), não para uma skill. É isso que você vai usar na Lição 4.<a class="cite" href="https://compozy.com/docs/automation/schedules/">[schedules]</a></p>
+
+<figure class="fig"><pre class="mermaid">
+flowchart TB
+s(["O que você quer descrever?"]):::accent --&gt; q1("Precisa de modelo, permissão&lt;br/&gt;ou ferramentas diferentes?"):::q
+q1 --&gt;|sim| A(["AGENTE"]):::accent
+q1 --&gt;|não| q2("Precisa rodar sozinho&lt;br/&gt;com uma identidade fixa?"):::q
+q2 --&gt;|sim| A
+q2 --&gt;|não| q3("É procedimento ou conhecimento&lt;br/&gt;do projeto (regras, checklist)?"):::q
+q3 --&gt;|sim| S(["SKILL"]):::ok
+
+classDef ok fill:#e8f5ee,stroke:#1f7a4d,color:#14532d
+classDef bad fill:#fbeaea,stroke:#b3261e,color:#7f1d1d
+classDef accent fill:#7c5cff,stroke:#5b3fd1,color:#ffffff
+classDef muted fill:#f3f0e8,stroke:#c9c3b6,color:#6b6b70
+classDef q fill:#fff1e6,stroke:#d9822b,color:#1d1d1f
+classDef ficha fill:#f1edff,stroke:#7c5cff,stroke-width:2px,color:#1d1d1f
+</pre><figcaption>Agente = quem age e com quais poderes. Skill = como se faz.</figcaption></figure>
+
+<h3>Onde a skill fica</h3>
+<p>Uma skill do projeto fica em <code>&lt;projeto&gt;/.compozy/skills/&lt;nome&gt;/SKILL.md</code>. Ela também pode ficar dentro da pasta do agente (<code>&lt;pasta do agente&gt;/skills/</code>), e aí só aquele agente a recebe.<a class="cite" href="https://compozy.com/docs/skills/">[skills]</a> O checklist serve a qualquer agente, então vai na pasta do projeto. O frontmatter só exige <code>name</code>. A <code>description</code> é o que o agente lê para decidir se vai abrir a skill, então escreva <em>quando usar</em> a skill.<a class="cite" href="https://compozy.com/docs/skills/skill-md/">[SKILL.md]</a></p>
+
+<h3>Frontmatter: agente × skill</h3>
+<p>Compare o frontmatter do seu <code>revisor</code> com o de uma skill:<a class="cite" href="https://compozy.com/docs/skills/skill-md/">[SKILL.md]</a></p>
+<table>
+<tr><th>Campo do agente</th><th>Na skill</th><th>Por quê</th></tr>
+<tr><td><code>name</code></td><td>✅ <code>name</code> (obrigatório)</td><td>identidade: o nome vem do <code>name</code>, e o nome da pasta é ignorado (<a href="../reference/skill-md.html">teste</a>)</td></tr>
+<tr><td><code>description</code></td><td>✅ <code>description</code></td><td>O campo <strong>mais importante</strong> da skill: a sessão só vê o nome e a descrição, e o agente decide por ela se vai abrir a skill</td></tr>
+<tr><td><code>display_name</code></td><td>❌</td><td></td></tr>
+<tr><td><code>provider</code> · <code>model</code> · <code>reasoning_effort</code></td><td>❌</td><td>A skill roda no modelo do agente que a carrega</td></tr>
+<tr><td><code>permissions</code> · <code>tools</code></td><td>❌</td><td>A skill não tem poderes próprios: herda os do agente</td></tr>
+<tr><td>—</td><td><code>version</code> · <code>metadata.compozy.when</code></td><td>Só a skill tem: versão e condições para ela aparecer (plataforma, ferramentas exigidas…)</td></tr>
+</table>
+<p>No agente, quase todos os campos definem <strong>como a sessão roda</strong>. Na skill, quase todos servem para <strong>encontrar</strong> a skill. O vínculo vai do agente para a skill: o único campo de skill no AGENT.md é <code>skills: { disabled: [nome] }</code>, que desliga uma skill para aquele agente.<a class="cite" href="https://compozy.com/docs/agents/definitions/">[definitions]</a> Veja o esqueleto completo em <a href="../reference/skill-md.html">Anatomia do SKILL.md</a>.</p>
+
+<h2>Mão na massa</h2>
+<ol class="steps">
+
+<li><strong>Crie a skill</strong> (com o daemon ligado):
+<pre><code>cd ~/projeto/Indices_Financeiros
+compozy skill create revisao-indices --workspace Indices_Financeiros</code></pre>
+Isso cria <code>.compozy/skills/revisao-indices/SKILL.md</code>. Substitua o conteúdo:
+<pre><code>cat &gt; .compozy/skills/revisao-indices/SKILL.md &lt;&lt;'EOF'
+---
+name: revisao-indices
+description: Checklist de revisão de corretude do Indices_Financeiros
+  (datas de referência, lacunas, meses pendentes, modo de gravação I/C,
+  gravação no Oracle). Use ao revisar código ou mudanças deste projeto.
+---
+
+# Revisão de corretude: Indices_Financeiros
+
+1. Leia o CLAUDE.md, o CONTEXT.md e os arquivos envolvidos antes de opinar.
+2. Confira:
+   - a data da cotação é o 1º dia do mês seguinte ao mês de referência;
+   - lacunas na série e meses pendentes;
+   - o modo de gravação (I ou C) é lido uma vez por execução;
+   - erros do Oracle são propagados, e não engolidos com um WARNING.
+3. Formato: primeiro bugs e riscos de corretude, depois as sugestões.
+   Cite arquivo → função em cada achado.
+EOF</code></pre>
+<p>O que cada campo faz: <code>name</code> é a identidade da skill. É por ele que o agente e o prompt chamam a skill, e o nome da pasta não conta. <code>description</code> é tudo o que o agente vê da skill no início da sessão, por isso ela diz <em>quando usar</em>, e não só o que faz. Ela é cortada em 200 caracteres no catálogo. <code>version</code> e <code>metadata</code> são opcionais e não fazem falta aqui. O <strong>corpo</strong> é o passo a passo, lido só quando a tarefa pede.<a class="cite" href="https://compozy.com/docs/skills/skill-md/">[SKILL.md]</a> Todos os campos estão em <a href="../reference/skill-md.html">Anatomia do SKILL.md</a>.</p>
+<label class="check"><input type="checkbox"> Skill criada</label></li>
+
+<li><strong>Enxugue o agente.</strong> Na Web UI, abra <strong>Agents → Revisor de Código → Instructions</strong> e troque o texto de <em>Starting instructions</em>. Se preferir, edite o arquivo que a UI criou, <code>.compozy/profiles/default/agents/revisor/AGENT.md</code>. O frontmatter fica igual. Corpo novo:
+<pre><code>Você é o revisor de código do Indices_Financeiros. Você só lê: não altere
+arquivos. Se uma correção for necessária, descreva-a.
+Para revisar, siga a skill revisao-indices.
+Responda em português, de forma concisa.</code></pre>
+<div class="note">A UI salvou o agente em <code>.compozy/profiles/default/agents/</code>, e não em <code>.compozy/agents/</code> como a Lição 2 indicou. O <code>compozy agent info revisor</code> mostra <code>Layer: project_profile</code>, então funciona. Esse caminho é de um agente do projeto ligado ao profile <code>default</code>.<a class="cite" href="https://compozy.com/docs/configuration/file-locations/">[file-locations]</a></div>
+<label class="check"><input type="checkbox"> Corpo do agente trocado</label></li>
+
+<li><strong>Confira se o revisor enxerga a skill:</strong>
+<pre><code>compozy skill list --for-agent revisor --workspace Indices_Financeiros --source workspace
+compozy skill view revisao-indices --workspace Indices_Financeiros</code></pre>
+<label class="check"><input type="checkbox"> <code>revisao-indices</code> aparece com a origem <code>workspace</code></label></li>
+
+<li><strong>Teste com uma sessão nova do revisor.</strong> Ela precisa ser nova, porque a sessão antiga ainda usa a definição antiga. Prompt:
+<pre><code>Revise src/transformers/date_converter.py.</code></pre>
+No resumo do turno ("Ran… · Read…"), abra os detalhes e veja se o agente leu a skill <code>revisao-indices</code>, provavelmente pela ferramenta <code>compozy__skill_view</code>. A resposta deve seguir o formato da skill: bugs primeiro e arquivo → função em cada achado.
+<label class="check"><input type="checkbox"> O revisor usou a skill: sim / não / não consegui ver</label></li>
+
+<li><strong>Opcional: mesma skill, outro agente.</strong> Abra uma sessão com o <code>general</code> no Indices_Financeiros e mande: <code>Usando a skill revisao-indices, revise src/database/repository.py. Só revise, não altere nada.</code> O procedimento é o mesmo, mas o <code>general</code> está em <code>approve-all</code>. Se ele decidir editar, nada o impede. Por isso o "não altere nada" vai no prompt.
+<label class="check"><input type="checkbox"> Vi o general usar a skill</label></li>
+</ol>
+
+<div class="warn"><strong>Git:</strong> agora são duas pastas para versionar no projeto: <code>.compozy/profiles/</code> (agente) e <code>.compozy/skills/</code> (skill). Faça isso numa branch, por exemplo <code>chore/agente-e-skill-revisao-compozy</code>, quando quiser.</div>
+
+<div class="note"><strong>E as suas skills do Claude Code?</strong> O <code>compozy skill list</code> mostra as suas skills pessoais com a origem <code>agents</code> (pasta <code>~/.agents/skills</code>, lida por padrão). A pasta <code>~/.claude/skills</code> é a fonte <code>claude</code>, que vem desligada no CompozyOS. O motivo é que o próprio Claude Code já lê essa pasta.<a class="cite" href="https://compozy.com/docs/skills/sources/">[sources]</a></div>
+
+<h2>Cheque o que ficou</h2>
+
+<div class="quiz" data-answer="1" data-explain="Permissão diferente só existe no agente. Uma skill não tem como travar edições.">
+<div class="q">1. Você quer um "auditor do Oracle" que <strong>nunca</strong> edite arquivos e use um modelo mais barato. O que você cria?</div>
+<button>Uma skill com a regra de não editar escrita</button>
+<button>Um agente com modelo e permissão próprios</button>
+<button>Um agente sem frontmatter e com a regra no corpo</button>
+<button>Uma skill guardada dentro da pasta do general</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="É procedimento reutilizável, e qualquer agente pode segui-lo. Isso é uma skill.">
+<div class="q">2. Você quer ensinar o passo a passo de "como adicionar um novo índice (ex.: INPC)" ao revisor e ao general. O que você cria?</div>
+<button>Uma skill na pasta .compozy/skills do projeto</button>
+<button>Um agente novo só para adicionar o índice</button>
+<button>Um parágrafo no corpo de cada AGENT.md</button>
+<button>Uma automação que roda o passo a passo</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="No início, o agente só recebe o nome e a descrição. O corpo é lido sob demanda, por isso a descrição precisa dizer quando usar a skill.">
+<div class="q">3. Uma skill nunca é usada, mesmo quando a tarefa combina com ela. Qual é o suspeito número um?</div>
+<button>A description não diz quando usar a skill</button>
+<button>O corpo da skill está grande demais para ler</button>
+<button>A skill precisa estar listada no AGENT.md</button>
+<button>O daemon só carrega skills depois de reiniciar</button>
+</div>
+
+<div class="source"><strong>Fonte principal para ler:</strong> <a href="https://compozy.com/docs/skills/">Skills Overview — docs oficiais</a> (catálogo, descoberta e precedência). Depois leia <a href="https://compozy.com/docs/skills/skill-md/">SKILL.md Format</a>.</div>
+
+<div class="note"><strong>Ficou alguma dúvida?</strong> Pergunte no chat. Me conte também: o placar e se deu para ver o revisor lendo a skill (passo 4).</div>
+
+<p>Referência rápida: <a href="../reference/agente-vs-skill.html">Agente × Skill</a> · <a href="../reference/skill-md.html">Anatomia do SKILL.md</a> · <a href="../reference/agent-md.html">Anatomia do AGENT.md</a> · <a href="../reference/comandos.html">Cola de comandos</a></p>
+
+<nav class="pager"><a href="0002-agente-revisor.html">← Lição 2</a><a href="../index.html">Índice</a><a href="0004-revisao-agendada.html">Lição 4: revisão agendada →</a></nav>
+<footer>Baseado nas docs do CompozyOS lidas em 2026-12-08 e na CLI local 0.8.4.</footer>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/vendor/mermaid.min.js"></script>
+<script src="../assets/diagram.js"></script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lição 8 — Orquestração</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<div class="kicker">CompozyOS · Lição 8</div>
+<h1>Orquestração: um agente divide o trabalho, distribui e confere</h1>
+<p class="lede">Na Lição 5 <em>você</em> abriu dois agentes e conferiu o trabalho de cada um. Orquestrar é passar esse papel para um agente: ele quebra a tarefa, entrega cada parte a outro agente, espera, confere e te traz o resultado consolidado. Ao final você terá visto um <code>general</code> comandar dois subagentes em paralelo no Indices_Financeiros: um revisor que só lê e um implementador num worktree. Leva uns 20 minutos.</p>
+
+<h2>Aquecimento (sem olhar as Lições 6 e 7)</h2>
+<p class="score" id="quiz-score"></p>
+
+<div class="quiz" data-answer="0" data-explain="exhausted: o limite de turnos acabou antes do objetivo. O CompozyOS nunca arredonda isso para sucesso.">
+<div class="q">A. Um Goal gastou todos os turnos sem cumprir o objetivo. Qual é o resultado?</div>
+<button>exhausted, os turnos acabaram antes do fim</button>
+<button>done, porque quase todo o objetivo foi feito</button>
+<button>failed, porque o comando terminou com erro</button>
+<button>stalled, porque o agente parou de trabalhar</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="Cada sessão tem a própria conversa. Uma sessão nova começa do zero, a não ser que você faça fork ou continue.">
+<div class="q">B. Uma sessão nova do revisor sabe o que a sessão anterior dele concluiu?</div>
+<button>Não, cada sessão começa com a própria conversa</button>
+<button>Sim, o agente guarda tudo na memória dele</button>
+<button>Sim, desde que as duas estejam no mesmo projeto</button>
+<button>Só se a sessão anterior ainda estiver ativa</button>
+</div>
+
+<h2>A ideia</h2>
+<p><strong>Orquestração</strong> é um padrão, não um botão. Um agente <em>supervisor</em> faz o papel de líder técnico: planeja, delega fatias independentes a agentes <em>trabalhadores</em>, cada um com seu escopo, suas permissões e, se for mexer em código, seu worktree. Depois ele confere e integra. Você só fala com o supervisor.</p>
+
+<figure class="fig"><pre class="mermaid">
+flowchart TB
+voce(["você"]):::accent --&gt;|pedido| sup["SUPERVISOR<br/>planeja · delega · confere"]:::ficha
+sup --&gt;|"fatia 1 · só leitura"| r["revisor<br/>(compartilhado)"]
+sup --&gt;|"fatia 2 · edita código"| i["implementador<br/>(worktree próprio)"]
+r --&gt;|achados| sup
+i --&gt;|"branch + testes"| sup
+sup --&gt;|"resultado conferido"| voce
+classDef accent fill:#7c5cff,stroke:#5b3fd1,color:#ffffff
+classDef ficha fill:#f1edff,stroke:#7c5cff,stroke-width:2px,color:#1d1d1f
+</pre><figcaption>Você fala com um agente. Ele fala com os outros e só te devolve o que conferiu.</figcaption></figure>
+
+<p>Por que vale a pena: cada trabalhador recebe <strong>só a sua fatia</strong>, com o contexto limpo (Lição 6: cada sessão tem a própria conversa). Trabalhadores sem dependência entre si rodam <strong>em paralelo</strong>. E quem só precisa ler pode receber <strong>menos permissão</strong> que o supervisor.</p>
+
+<h2>Como o CompozyOS faz: quatro ferramentas</h2>
+<table>
+<tr><th>Ferramenta</th><th>Quem decide o próximo passo</th><th>Quando usar</th></tr>
+<tr><td><strong>Subagente</strong><br/><code>compozy__subagent_delegate</code></td><td>O agente, dentro do turno dele</td><td>Uma resposta ou mudança delimitada que o turno atual vai esperar: segunda opinião, revisão, uma fatia de implementação<a class="cite" href="https://compozy.com/docs/sessions/subagents/">[subagents]</a></td></tr>
+<tr><td><strong>Spawn</strong><br/><code>compozy spawn</code></td><td>O agente, ao longo de vários turnos</td><td>Um trabalhador de vida longa, com prazo de validade (TTL) obrigatório, que você ou o supervisor alimentam com prompts repetidos<a class="cite" href="https://compozy.com/docs/sessions/safe-spawn/">[safe-spawn]</a></td></tr>
+<tr><td><strong>Agentes de entrega</strong><br/><code>orchestrator</code>, <code>spec_conductor</code></td><td>Um agente pronto, com processo definido</td><td>Pedidos pequenos do dia a dia (orchestrator) ou uma spec inteira em fatias (spec_conductor). Vêm na extensão <code>spec-cycle</code>, já ativa no seu ambiente<a class="cite" href="https://compozy.com/docs/examples/deliver-small-work/">[small-work]</a></td></tr>
+<tr><td><strong>Loop</strong> (Lição 7)</td><td>O <strong>daemon</strong>, seguindo um grafo fixo</td><td>Quando a sequência precisa ser determinística, com gates, retentativas e agendamento</td></tr>
+</table>
+
+<h3>Subagente: os botões que importam</h3>
+<p>O <code>general</code> já tem essa ferramenta. Conferi a descrição dela no seu daemon:</p>
+<table>
+<tr><td><code>isolation</code></td><td><code>shared</code> (padrão: mesma pasta do pai) ou <code>worktree</code> (branch e pasta próprias). Para editar código em paralelo, use <code>worktree</code>. O worktree fica guardado quando o subagente termina</td></tr>
+<tr><td><code>role</code></td><td><code>general · implementation · research · review · design · test</code></td></tr>
+<tr><td><code>permission_mode</code></td><td>Só pode <strong>restringir</strong> em relação ao pai. Ex.: <code>approve-reads</code> para um revisor</td></tr>
+<tr><td><code>target</code></td><td>Outro agente, provider ou modelo (ex.: <code>agent: revisor</code>)</td></tr>
+<tr><td><code>mode</code></td><td><code>async</code> (padrão): o pai continua e é acordado quando o filho termina</td></tr>
+<tr><td><code>prior_subagent_id</code> + <code>handoff</code></td><td>Rodada de correção: manda as objeções para um novo subagente partir de onde o anterior parou</td></tr>
+</table>
+<p>Na Web UI, cada subagente vira um <strong>card</strong> no transcript, com status e tempo. Clicar abre uma gaveta só de leitura com <strong>Open as session</strong>. Há também uma lista <strong>Subagents</strong> na barra do campo de mensagem. Três regras: as <strong>aprovações ficam no filho</strong> (o card mostra "Waiting for you"), <strong>parar o pai para todos os filhos</strong>, e não há limite de profundidade nem de quantidade.<a class="cite" href="https://compozy.com/docs/sessions/subagents/">[subagents]</a></p>
+
+<div class="note"><strong>E as "Tasks"?</strong> Versões anteriores tinham Tasks do daemon (claim, lease, review). A sua CLI responde: <em>"Tasks were removed in v0.9.0. Use compozy loop executions… or compozy session…"</em>. Se achar material antigo falando de Tasks, troque por subagentes, spawn ou Loops.</div>
+
+<h2>Mão na massa</h2>
+<ol class="steps">
+
+<li><strong>Abra o supervisor.</strong> Uma sessão do <code>general</code> no Indices_Financeiros, <em>na raiz</em>. Ele não vai editar nada, só coordenar.
+<label class="check"><input type="checkbox"> Sessão do supervisor aberta</label></li>
+
+<li><strong>Dê a ordem de orquestração.</strong> Se você já fez a Lição 7 e o <code>date_converter</code> está com 100%, troque por <code>src/transformers/number_converter.py</code>.
+<pre><code>Você é o supervisor desta tarefa. Use subagentes do CompozyOS
+(compozy__subagent_delegate), os dois em paralelo, em modo async:
+
+1. title "revisao-date-converter", role review, permission_mode
+   approve-reads, isolation shared: revise
+   src/transformers/date_converter.py e liste até 3 riscos de corretude,
+   citando função e linha. Não altere arquivos.
+
+2. title "testes-date-converter", role test, isolation worktree,
+   base_ref master: escreva testes que cubram as linhas ainda não testadas
+   de src/transformers/date_converter.py, sem alterar src/. Verifique com
+   ~/projeto/Indices_Financeiros/venv/bin/python -m pytest tests/test_date_converter.py -q -o addopts="" --cov=src.transformers.date_converter --cov-report=term-missing
+   e faça commit na branch do worktree. Não faça push nem abra PR.
+
+Quando os dois terminarem, CONFIRA você mesmo: rode o comando de
+cobertura no worktree do subagente 2 e veja se os testes novos cobrem
+algum risco apontado pelo subagente 1. Me entregue: riscos, testes
+criados, branch, cobertura antes e depois. Não faça merge nem push.</code></pre>
+<label class="check"><input type="checkbox"> Os dois cards de subagente apareceram</label></li>
+
+<li><strong>Observe a orquestração acontecer.</strong> Enquanto os dois rodam, clique num card e use <strong>Open as session</strong> para ver o trabalho dele. Note que o filho tem <em>outra</em> sessão. Pela CLI:
+<pre><code>compozy session subagents &lt;id-do-supervisor&gt;            # lista, status
+compozy session subagents show &lt;sub-id&gt;                  # resultado de um
+compozy worktree list --workspace Indices_Financeiros    # o worktree do subagente 2</code></pre>
+<label class="check"><input type="checkbox"> Vi os dois rodando ao mesmo tempo · o revisor estava em approve-reads</label></li>
+
+<li><strong>Cobre a conferência.</strong> O supervisor rodou o comando de cobertura ele mesmo, ou só repetiu o que o filho disse? Se só repetiu, mande: <code>Rode o comando de cobertura agora no worktree e cole a saída.</code> Um supervisor que não confere é só um repassador.
+<label class="check"><input type="checkbox"> Cobertura antes ____% → depois ____%, conferida pelo supervisor</label></li>
+
+<li><strong>Feche, de memória.</strong> Pare a sessão do supervisor. Antes de olhar, aposte: o que acontece com os subagentes? E com o worktree do subagente 2? Depois decida se guarda a branch (para um PR quando quiser) ou remove o worktree.
+<label class="check"><input type="checkbox"> Aposta: ______ · Real: ______ · Worktree: guardei / removi</label></li>
+</ol>
+
+<h3>Próximo nível (só leia por enquanto): o <code>orchestrator</code> pronto</h3>
+<p>O CompozyOS traz um agente <code>orchestrator</code> do tipo <strong>always-on</strong>: uma instância fixa no projeto que recebe pedidos pequenos, registra cada um num <em>work log</em> (<code>.compozy/work-log.md</code>: <code>[ ]</code> aceito, <code>[~]</code> com um executor, <code>[x]</code> fechado com evidência), abre um <code>code_implementer</code> num worktree próprio, confere e te responde.<a class="cite" href="https://compozy.com/docs/examples/deliver-small-work/">[small-work]</a></p>
+<pre><code>compozy agent instance create orchestrator --workspace Indices_Financeiros
+compozy session prompt &lt;sessão-principal&gt; "Corrija …"</code></pre>
+<p>O seu <code>.gitignore</code> já ignora <code>.compozy</code>, então o work log não vai para o Git. Para trabalhos grandes existe o <code>spec_conductor</code>: ele lê uma spec, distribui fatias para <code>code_implementer</code>s, junta tudo numa branch de integração e manda para <code>reviewer</code>s só de leitura.<a class="cite" href="https://compozy.com/docs/examples/deliver-a-spec/">[spec]</a> Os dois merecem uma lição própria.</p>
+
+<h2>Cheque o que ficou</h2>
+
+<div class="quiz" data-answer="0" data-explain="isolation=worktree dá branch e pasta próprias. Com shared, os dois mexeriam na mesma pasta do pai.">
+<div class="q">1. Dois subagentes vão editar arquivos diferentes ao mesmo tempo. Qual opção protege um do outro?</div>
+<button>isolation worktree, cada um na sua cópia</button>
+<button>isolation shared, todos na pasta do pai</button>
+<button>mode wait, um subagente depois do outro</button>
+<button>role review, com permissão de só leitura</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="As aprovações ficam no filho. O card mostra Waiting for you, e você responde abrindo o subagente.">
+<div class="q">2. Um subagente precisa de aprovação para rodar um comando. Onde você responde?</div>
+<button>No próprio subagente, abrindo o card dele</button>
+<button>Na sessão do supervisor, que repassa ao filho</button>
+<button>Em lugar nenhum, porque o filho herda approve-all</button>
+<button>Na lista de Loops, em Needs you do run atual</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="No Loop, o daemon segue um grafo fixo. Com subagentes, quem decide o próximo passo é o agente supervisor.">
+<div class="q">3. Qual é a diferença essencial entre orquestrar com subagentes e com um Loop?</div>
+<button>Quem decide o próximo passo: agente ou daemon</button>
+<button>Só o Loop consegue rodar coisas em paralelo</button>
+<button>Só subagentes conseguem usar um worktree novo</button>
+<button>O Loop não usa sessões para fazer o trabalho</button>
+</div>
+
+<div class="quiz" data-answer="0" data-explain="permission_mode no subagente só pode restringir. O revisor pode ficar em approve-reads mesmo com o pai em approve-all.">
+<div class="q">4. O supervisor está em approve-all. O subagente revisor pode ter menos permissão?</div>
+<button>Sim, permission_mode só pode restringir o pai</button>
+<button>Não, o subagente sempre herda a do supervisor</button>
+<button>Sim, mas só criando outro AGENT.md para ele</button>
+<button>Não, subagentes rodam sempre em deny-all fixo</button>
+</div>
+
+<div class="source"><strong>Fonte principal para ler:</strong> <a href="https://compozy.com/docs/sessions/subagents/">Subagents — docs oficiais</a> (delegar, acompanhar, aprovar, cancelar). Depois leia <a href="https://compozy.com/docs/sessions/isolated-subagents/">Isolated subagents</a> e o tutorial <a href="https://compozy.com/docs/examples/deliver-small-work/">Deliver small work with the orchestrator</a>.</div>
+
+<div class="note"><strong>Ficou alguma dúvida?</strong> Pergunte no chat. Me conte também: o placar, se o supervisor conferiu de verdade ou só repassou, a cobertura antes e depois, e a sua aposta do passo 5.</div>
+
+<p>Referência rápida: <a href="../reference/orquestracao.html">Cola de orquestração</a> · <a href="../reference/loops.html">Cola de Loops</a> · <a href="../reference/worktrees.html">Cola de worktrees</a></p>
+
+<nav class="pager"><a href="0007-loop-goal.html">← Lição 7</a><a href="../index.html">Índice</a><span></span></nav>
+<footer>Baseado nas docs do CompozyOS lidas em 2026-12-12, na descrição da ferramenta <code>compozy__subagent_delegate</code> do seu daemon e na CLI local.</footer>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/vendor/mermaid.min.js"></script>
+<script src="../assets/diagram.js"></script>
+</body>
+</html>
