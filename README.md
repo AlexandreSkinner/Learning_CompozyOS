@@ -61,8 +61,8 @@ em `assets/vendor/`).
 │   ├── diagram.js
 │   ├── dispara-webhook.sh
 │   └── vendor/mermaid.min.js
-├── .compozy/             # registro desta pasta como workspace do CompozyOS
-└── CompozyOS/            # repositório Git aninhado, vazio (só o commit inicial)
+├── .gitignore            # ignora a pasta .compozy/
+└── .compozy/             # registro local do workspace do CompozyOS (fora do Git)
 ```
 
 ### `lessons/`
@@ -132,10 +132,9 @@ Contém o `workspace.toml`, criado pelo `compozy workspace add`, que registra es
 como workspace (`Treinamento`). Agentes e skills de projeto, quando existirem, também
 ficam aqui (ex.: `.compozy/profiles/default/agents/<nome>/AGENT.md`).
 
-### `CompozyOS/`
-
-Repositório Git aninhado que hoje só tem um commit inicial vazio. Não faz parte do
-material do curso.
+A pasta está no `.gitignore`: ela guarda IDs e caminhos desta máquina e não é
+versionada. Em outro computador, registre o workspace de novo com
+`compozy workspace add`.
 
 ## Convenções para novos materiais
 
