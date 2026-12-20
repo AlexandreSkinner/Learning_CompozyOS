@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cola de comandos — CompozyOS</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<p class="noprint" style="font-family:system-ui,sans-serif;font-size:.85rem"><a href="../index.html">← Índice do curso</a></p>
+<div class="kicker">CompozyOS · Referência</div>
+<h1>Cola de comandos</h1>
+<p class="lede">Os comandos do dia a dia. Web UI: <a href="http://localhost:2123">http://localhost:2123</a></p>
+
+<h2>Daemon</h2>
+<table>
+<tr><td><code>compozy daemon start</code></td><td>Liga em segundo plano e espera ficar pronto</td></tr>
+<tr><td><code>compozy daemon start --foreground</code></td><td>Liga preso ao terminal (bom para ver logs)</td></tr>
+<tr><td><code>compozy status</code></td><td>Está rodando?</td></tr>
+<tr><td><code>compozy daemon restart</code></td><td>Reinicia (ex.: depois de mudar <code>config.toml</code>)</td></tr>
+<tr><td><code>compozy daemon stop</code></td><td>Desliga. Pare as sessões antes</td></tr>
+<tr><td><code>compozy open</code></td><td>Tenta abrir a Web UI no navegador</td></tr>
+</table>
+
+<h2>Workspaces (projetos)</h2>
+<table>
+<tr><td><code>compozy workspace add "$PWD" --name indices</code></td><td>Registra a pasta atual</td></tr>
+<tr><td><code>compozy workspace list</code></td><td>Lista os workspaces registrados</td></tr>
+<tr><td><code>compozy workspace info indices</code></td><td>Mostra os detalhes de um workspace</td></tr>
+<tr><td><code>compozy workspace archive indices</code></td><td>Arquiva sem apagar dados</td></tr>
+</table>
+
+<h2>Sessões</h2>
+<table>
+<tr><td><code>compozy session new --workspace indices --agent general --name x</code></td><td>Cria uma sessão</td></tr>
+<tr><td><code>compozy session new --cwd "$PWD" --agent general</code></td><td>Cria uma sessão e registra a pasta automaticamente</td></tr>
+<tr><td><code>compozy session prompt &lt;id&gt; "texto"</code></td><td>Manda um prompt</td></tr>
+<tr><td><code>compozy session events &lt;id&gt; --follow</code></td><td>Acompanha ao vivo</td></tr>
+<tr><td><code>compozy session list</code></td><td>Lista as sessões <em>ativas</em> do workspace atual. <strong>Esconde as paradas!</strong></td></tr>
+<tr><td><code>compozy session list --all --all-workspaces</code></td><td>Lista tudo, inclusive as stopped (some <code>--include-archived</code> para ver também as arquivadas)</td></tr>
+<tr><td><code>compozy session stop &lt;id&gt;</code></td><td>Para a sessão e guarda o histórico</td></tr>
+<tr><td><code>compozy session archive &lt;id&gt; --stop</code></td><td>Para e arquiva (sai da lista, os dados ficam)</td></tr>
+<tr><td><code>compozy session remove &lt;id&gt;</code></td><td>Apaga a sessão e o histórico <strong>de vez</strong></td></tr>
+</table>
+
+<h2>Agentes</h2>
+<table>
+<tr><td><code>compozy agent list</code></td><td>Lista as definições disponíveis</td></tr>
+<tr><td><code>compozy agent info general</code></td><td>Mostra uma definição</td></tr>
+</table>
+<p>Onde os agentes moram (vence o primeiro encontrado): <code>&lt;projeto&gt;/.compozy/agents/&lt;nome&gt;/AGENT.md</code> → raízes extras → <code>~/.compozy/agents/&lt;nome&gt;/AGENT.md</code>.<a class="cite" href="https://compozy.com/docs/agents/definitions/">[definitions]</a></p>
+
+<h2>Skills</h2>
+<table>
+<tr><td><code>compozy skill create &lt;nome&gt; --workspace Indices_Financeiros</code></td><td>Cria <code>.compozy/skills/&lt;nome&gt;/SKILL.md</code></td></tr>
+<tr><td><code>compozy skill list --for-agent revisor --workspace …</code></td><td>As skills que o agente recebe</td></tr>
+</table>
+
+<h2>Automações (jobs)</h2>
+<table>
+<tr><td><code>compozy automation jobs --workspace …</code></td><td>Lista os jobs (Next Run, Last Run)</td></tr>
+<tr><td><code>compozy automation jobs create --name … --scope workspace --workspace … --agent … --schedule "0 8 * * 1" --catch-up-policy run_once_on_catchup --prompt "…"</code></td><td>Cria um job agendado</td></tr>
+<tr><td><code>compozy automation jobs trigger &lt;id&gt; --wait --timeout 15m</code></td><td>Roda agora</td></tr>
+<tr><td><code>compozy automation jobs history &lt;id&gt; --last 5</code></td><td>Histórico de execuções</td></tr>
+<tr><td><code>compozy automation runs get &lt;run-id&gt;</code></td><td>Detalhe de uma execução</td></tr>
+<tr><td><code>compozy automation jobs update &lt;id&gt; --enabled=false</code></td><td>Pausa</td></tr>
+<tr><td><code>compozy automation jobs delete &lt;id&gt;</code></td><td>Apaga</td></tr>
+</table>
+<p>Cron em 5 campos (min hora dia mês dia-semana), fuso <code>America/Sao_Paulo</code>. Se o daemon estiver desligado no horário, o padrão é <code>skip_missed</code>.<a class="cite" href="https://compozy.com/docs/automation/schedules/">[schedules]</a></p>
+
+<h2>Arquivos</h2>
+<table>
+<tr><td><code>~/.compozy/config.toml</code></td><td>Configuração: provider/agente padrão, permissões, porta <code>[http]</code></td></tr>
+<tr><td><code>&lt;projeto&gt;/.compozy/workspace.toml</code></td><td>Identidade do workspace, criada pelo <code>workspace add</code></td></tr>
+</table>
+
+<footer>Qualquer comando aceita <code>-o json</code>. Em caso de dúvida: <code>compozy &lt;cmd&gt; --help</code>. Fontes: <a href="https://compozy.com/docs/getting-started/quick-start/">Quick Start</a>, <a href="https://compozy.com/docs/cli/">CLI</a>.</footer>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cola de gatilhos e webhooks — CompozyOS</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<p class="noprint" style="font-family:system-ui,sans-serif;font-size:.85rem"><a href="../index.html">← Índice do curso</a></p>
+<div class="kicker">CompozyOS · Referência</div>
+<h1>Cola de gatilhos e webhooks</h1>
+<p class="lede">Resumo da <a href="../lessons/0009-gatilho-webhook.html">Lição 9</a>. Fontes: <a href="https://compozy.com/docs/automation/events/">Events</a> e <a href="https://compozy.com/docs/automation/webhooks/">Webhooks</a> (lidas em 2026-12-15), conferidas na CLI 0.8.8.</p>
+
+<h2>Job × gatilho</h2>
+<table>
+<tr><th></th><th>Entrada</th><th>Run now?</th><th>CLI</th></tr>
+<tr><td>Job</td><td>o relógio (cron)</td><td>sim: <code>jobs trigger &lt;id&gt;</code></td><td><code>compozy automation jobs</code></td></tr>
+<tr><td>Gatilho</td><td>um evento</td><td>não, só com o evento</td><td><code>compozy automation triggers</code></td></tr>
+</table>
+
+<h2>Eventos aceitos</h2>
+<table>
+<tr><td><code>session.created</code> · <code>session.stopped</code></td><td>Ciclo de vida das sessões</td></tr>
+<tr><td><code>hook.&lt;nome&gt;.completed</code></td><td>Um hook terminou</td></tr>
+<tr><td><code>webhook</code></td><td>POST assinado vindo de fora</td></tr>
+<tr><td><code>ext.*</code></td><td>Evento enviado por uma extensão</td></tr>
+</table>
+<p>Filtro: igualdade exata e sensível a maiúsculas, em <code>kind</code>, <code>scope</code>, <code>workspace_id</code>, <code>source</code> ou <code>data.&lt;campo&gt;</code>. Ex.: <code>--filter data.stop_reason=error</code>.</p>
+
+<h2>Criar um gatilho de webhook</h2>
+<pre><code>compozy automation triggers create \
+  --workspace &lt;projeto&gt; --scope workspace \
+  --name &lt;nome&gt; --event webhook --endpoint-slug &lt;slug&gt; \
+  --agent &lt;agente&gt; --prompt '... {{ .Data.campo }} ...' \
+  --webhook-secret-value "$SEGREDO"          # na 0.8.8; as docs dizem --webhook-secret
+# opcionais: --filter k=v · --retry backoff:2:5s · --enabled=false · --loop &lt;nome&gt;</code></pre>
+<p>A Web UI só cria webhooks <strong>globais</strong>. Para um webhook do projeto, use a CLI. O segredo é write-only: guarde a sua cópia.</p>
+
+<h2>A URL</h2>
+<pre><code>POST http://localhost:2123/api/webhooks/workspaces/&lt;workspace_id&gt;/&lt;slug&gt;--&lt;wbh_id&gt;
+POST http://localhost:2123/api/webhooks/global/&lt;slug&gt;--&lt;wbh_id&gt;</code></pre>
+
+<h2>Assinar e enviar</h2>
+<pre><code>ts=$(date -u +%s)
+sig="sha256=$(printf '%s.%s' "$ts" "$body" | openssl dgst -sha256 -hmac "$SEGREDO" -hex | awk '{print $2}')"
+curl -X POST "$URL" -H 'Content-Type: application/json' \
+  -H "X-Compozy-Webhook-Timestamp: $ts" \
+  -H "X-Compozy-Webhook-Signature: $sig" \
+  -H "X-Compozy-Webhook-Delivery-ID: &lt;id-único&gt;" --data "$body"</code></pre>
+<p>Atalho do curso: <code>bash assets/dispara-webhook.sh &lt;trg-id&gt; '&lt;json&gt;'</code>, com <code>COMPOZY_WEBHOOK_SECRET</code> exportado.</p>
+
+<h2>No prompt</h2>
+<table>
+<tr><td><code>{{ .Data.&lt;campo&gt; }}</code></td><td>campo do corpo JSON</td></tr>
+<tr><td><code>{{ .Data.payload }}</code></td><td>o corpo bruto</td></tr>
+<tr><td><code>{{ .Data.delivery_id }}</code> · <code>.timestamp</code> · <code>.webhook_id</code></td><td>metadados da entrega</td></tr>
+</table>
+
+<h2>Respostas</h2>
+<table>
+<tr><th>HTTP</th><th>Significa</th><th>Visto na 0.8.8</th></tr>
+<tr><td>200</td><td>disparou: <code>matched</code>, <code>run</code> e <code>session_id</code></td><td>o curl esperou o agente terminar</td></tr>
+<tr><td>401</td><td>assinatura errada ou timestamp fora de 5 min</td><td><code>signature invalid</code> · <code>outside freshness window</code></td></tr>
+<tr><td>409</td><td>gatilho desligado, Delivery-ID repetido ou limite de disparos</td><td><code>trigger disabled</code> · <code>delivery already processed</code></td></tr>
+<tr><td>429</td><td>muitos pedidos; respeite <code>Retry-After</code></td><td></td></tr>
+<tr><td>400 / 404 / 503</td><td>pedido malformado / gatilho não existe / automação parada</td><td></td></tr>
+</table>
+<p>Limite padrão: <code>fire_limit</code> 12 disparos por hora. Retentativa padrão: <code>none</code>. O daemon só recebe webhooks enquanto está ligado, então quem envia é que deve tentar de novo.</p>
+
+<h2>Dia a dia</h2>
+<table>
+<tr><td><code>compozy automation triggers --workspace &lt;p&gt;</code></td><td>lista os gatilhos</td></tr>
+<tr><td><code>compozy automation triggers get &lt;id&gt; -o json</code></td><td>mostra um gatilho (URL, slug, wbh_id)</td></tr>
+<tr><td><code>compozy automation triggers history &lt;id&gt; --last 10</code></td><td>runs do gatilho</td></tr>
+<tr><td><code>compozy automation runs --status failed --last 10</code></td><td>runs que falharam</td></tr>
+<tr><td><code>compozy automation triggers update &lt;id&gt; --enabled=false</code></td><td>desliga sem apagar</td></tr>
+<tr><td><code>compozy automation triggers delete &lt;id&gt;</code></td><td>apaga</td></tr>
+</table>
+</body>
+</html>

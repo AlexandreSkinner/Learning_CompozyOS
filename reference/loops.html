@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cola de Loops e Goals — CompozyOS</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<p class="noprint" style="font-family:system-ui,sans-serif;font-size:.85rem"><a href="../index.html">← Índice do curso</a></p>
+<div class="kicker">CompozyOS · Referência</div>
+<h1>Cola de Loops e Goals</h1>
+<p class="lede">Loop = <strong>objetivo → verificar → encerrar</strong>, com dono no daemon e sempre um resultado nomeado. Fontes: <a href="https://compozy.com/docs/loops/">Loops</a>, <a href="https://compozy.com/docs/loops/goals/">Goals</a>, <a href="https://compozy.com/docs/loops/goal-node/">Goal node</a>, <a href="https://compozy.com/docs/loops/guardrails/">Guardrails</a>, <a href="https://compozy.com/docs/loops/authoring/">Authoring</a> (lidas em 2026-12-12, CLI 0.8.7).</p>
+
+<h2>O contrato: 4 perguntas</h2>
+<table><tr><td>Objetivo</td><td>Como verificar</td><td>Quando parar</td><td>Como termina</td></tr></table>
+
+<h2>/goal numa sessão</h2>
+<pre><code>/goal &lt;objetivo, pode ocupar várias linhas&gt;
+verify: &lt;critério para o juiz; NUNCA é executado&gt;
+constraints: &lt;o que não pode fazer&gt;</code></pre>
+<table>
+<tr><td><code>/goal status · pause · resume · stop · clear</code></td><td>Controle. <code>blocked</code> não pode ser retomado</td></tr>
+<tr><td><code>/goal draft &lt;texto&gt;</code></td><td>Propõe objetivo e cláusulas, sem ativar</td></tr>
+<tr><td><code>/goal replace &lt;run-id&gt; &lt;objetivo&gt;</code></td><td>Troca o Goal ativo</td></tr>
+<tr><td><code>compozy session goal set|status|stop … &lt;sessão&gt;</code></td><td>O mesmo, pela CLI</td></tr>
+</table>
+<p>O juiz é sempre um agente-juiz, que roda em sessões <code>system</code> (veja <em>Verification sessions</em>). Peça ao agente para <strong>mostrar a prova</strong>, como a saída de um comando.</p>
+
+<h2>Loop em YAML (<code>.compozy/loops/*.yaml</code>)</h2>
+<pre><code>apiVersion: compozy.loop/v1 · kind: Loop
+meta.name · start: [- kind: cli] · contract{goal, definition_of_done, iteration_cap}
+graph.nodes: - kind: goal → params{agent, objective, judge[], max_turns, on_exhausted, output_schema}
+   judge: type: command (check + expect: exit_zero) | agent-judge (rubrica) | extension</code></pre>
+<table>
+<tr><td><code>compozy loop validate --file x.yaml</code></td><td>Lint e compilação, sem salvar</td></tr>
+<tr><td><code>compozy loop run --name X --dry-run</code></td><td>Mostra o plano, sem criar run nem gastar tokens</td></tr>
+<tr><td><code>compozy loop create --file … [--expected-version N]</code></td><td>Publica (CAS)</td></tr>
+<tr><td><code>compozy loop run --name X [--input k=v]</code></td><td>Roda de verdade</td></tr>
+<tr><td><code>compozy loop runs [--origin session] · status --run-id · why &lt;run&gt;</code></td><td>Observar</td></tr>
+<tr><td><code>compozy loop pause · resume · cancel --run-id · approve</code></td><td>Controlar</td></tr>
+</table>
+
+<h2>Criar um Loop conversando com o <code>general</code></h2>
+<p>O agente usa as ferramentas nativas <code>compozy__loop_validate</code>, <code>compozy__loop_run</code> (com <code>dry: true</code>) e <code>compozy__loop_create</code>. A última aceita a definição direto (<code>definition</code>) ou um fork (<code>fork_from_name</code>). Peça sempre: <strong>validar → dry-run → publicar → PARAR</strong>. Quem dá o <code>run</code> é você.</p>
+<p><strong>Onde o nó roda:</strong> <code>params.environment.mode</code> = <code>root</code> (padrão) · <code>worktree</code> (+ <code>worktree_ref</code>) · <code>per_run</code> (um worktree novo por execução) · <code>directory</code>. A Web UI só edita <code>root</code> e <code>worktree</code>.</p>
+
+<h2>Resultados</h2>
+<table>
+<tr><th>Final (7)</th><td><code>done</code> (único sucesso) · <code>no-op</code> · <code>blocked</code> · <code>failed</code> · <code>canceled</code> · <code>exhausted</code> · <code>stalled</code></td></tr>
+<tr><th>Em andamento (5)</th><td><code>queued</code> · <code>running</code> · <code>watching</code> · <code>needs-approval</code> · <code>paused</code></td></tr>
+<tr><th>Gate humano</th><td>Approve (segue) · Request changes (nova geração) · Reject (→ <code>blocked</code>)</td></tr>
+</table>
+
+<h2>Pegadinhas do Indices_Financeiros</h2>
+<ul>
+<li>O <code>pytest.ini</code> já passa <code>--cov=src</code>. Para medir um arquivo só, use <code>-o addopts=""</code>.</li>
+<li>O <code>venv/</code> não vai para os worktrees. Use <code>~/projeto/Indices_Financeiros/venv/bin/python</code>.</li>
+<li>Um Loop sem <code>environment</code> trabalha na raiz, ou seja, na <code>master</code>. Use <code>mode: per_run</code>.</li>
+</ul>
+</body>
+</html>

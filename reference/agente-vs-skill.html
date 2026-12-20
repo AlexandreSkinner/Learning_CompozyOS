@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agente × Skill — CompozyOS</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<p class="noprint" style="font-family:system-ui,sans-serif;font-size:.85rem"><a href="../index.html">← Índice do curso</a></p>
+<div class="kicker">CompozyOS · Referência</div>
+<h1>Agente × Skill</h1>
+<p class="lede">Agente = <strong>quem</strong> age e com quais poderes. Skill = <strong>como</strong> se faz. Fontes: <a href="https://compozy.com/docs/agents/definitions/">Agent Definitions</a>, <a href="https://compozy.com/docs/skills/">Skills</a>, <a href="https://compozy.com/docs/skills/skill-md/">SKILL.md</a> (lidas em 2026-12-08).</p>
+
+<h2>Comparação</h2>
+<table>
+<tr><th></th><th>Agente</th><th>Skill</th></tr>
+<tr><td>Arquivo</td><td><code>AGENT.md</code></td><td><code>SKILL.md</code> + arquivos de apoio + <code>mcp.json</code> opcional</td></tr>
+<tr><td>Define</td><td>provider, modelo, esforço, permissões, ferramentas, corpo = papel</td><td>só instruções</td></tr>
+<tr><td>Entra na sessão</td><td>na criação (1 por sessão)</td><td>catálogo com nome e descrição. O corpo é lido sob demanda (<code>compozy__skill_view</code>)</td></tr>
+<tr><td>Garante algo?</td><td>sim: as permissões são travas</td><td>não: é texto, um pedido</td></tr>
+<tr><td>Automação aponta para</td><td>sim (<code>--agent</code>)</td><td>não</td></tr>
+</table>
+
+<h2>Regra de bolso</h2>
+<figure class="fig"><pre class="mermaid">
+flowchart TB
+s(["O que você quer descrever?"]):::accent --&gt; q1("Precisa de modelo, permissão&lt;br/&gt;ou ferramentas diferentes?"):::q
+q1 --&gt;|sim| A(["AGENTE"]):::accent
+q1 --&gt;|não| q2("Precisa rodar sozinho&lt;br/&gt;com uma identidade fixa?"):::q
+q2 --&gt;|sim| A
+q2 --&gt;|não| q3("É procedimento ou conhecimento&lt;br/&gt;do projeto (regras, checklist)?"):::q
+q3 --&gt;|sim| S(["SKILL"]):::ok
+
+classDef ok fill:#e8f5ee,stroke:#1f7a4d,color:#14532d
+classDef bad fill:#fbeaea,stroke:#b3261e,color:#7f1d1d
+classDef accent fill:#7c5cff,stroke:#5b3fd1,color:#ffffff
+classDef muted fill:#f3f0e8,stroke:#c9c3b6,color:#6b6b70
+classDef q fill:#fff1e6,stroke:#d9822b,color:#1d1d1f
+classDef ficha fill:#f1edff,stroke:#7c5cff,stroke-width:2px,color:#1d1d1f
+</pre><figcaption>Agente = quem age e com quais poderes. Skill = como se faz.</figcaption></figure>
+
+<h2>Onde as skills moram (da menor para a maior precedência)</h2>
+<pre><code>bundled (dentro do compozy)
+~/.compozy/skills/                          # user / marketplace
+~/.compozy/profiles/&lt;p&gt;/skills/             # profile
+&lt;raiz extra&gt;/.compozy/skills/
+&lt;projeto&gt;/.compozy/skills/                  # workspace  ← revisao-indices
+&lt;projeto&gt;/.compozy/profiles/&lt;p&gt;/skills/
+&lt;pasta do agente&gt;/skills/                   # só aquele agente</code></pre>
+<p>A identidade da skill é o <code>name</code> do frontmatter, e não o caminho. Fontes extras: <code>~/.agents/skills</code> e <code>.agents/skills</code> (ligadas por padrão), <code>~/.claude/skills</code> (fonte <code>claude</code>, desligada).<a class="cite" href="https://compozy.com/docs/skills/sources/">[sources]</a></p>
+
+<h2>Esqueleto do SKILL.md (detalhes em <a href="skill-md.html">Anatomia do SKILL.md</a>)</h2>
+<pre><code>---
+name: revisao-indices          # obrigatório
+description: O que faz e QUANDO usar (o agente decide por aqui)
+---
+
+Passo a passo em Markdown.</code></pre>
+<p>Para desligar uma skill num agente: <code>skills: { disabled: [nome] }</code> no frontmatter do AGENT.md. Não existe uma lista para "ligar" skills: elas são descobertas pelas pastas.</p>
+
+<h2>Comandos</h2>
+<table>
+<tr><td><code>compozy skill create &lt;nome&gt; --workspace …</code></td><td>Cria <code>.compozy/skills/&lt;nome&gt;/SKILL.md</code></td></tr>
+<tr><td><code>compozy skill list --for-agent &lt;agente&gt; --workspace …</code></td><td>As skills que aquele agente recebe</td></tr>
+<tr><td><code>compozy skill view &lt;nome&gt;</code></td><td>Lê a skill</td></tr>
+<tr><td><code>compozy skill where</code></td><td>Todas as pastas da resolução</td></tr>
+</table>
+<script src="../assets/vendor/mermaid.min.js"></script>
+<script src="../assets/diagram.js"></script>
+</body>
+</html>

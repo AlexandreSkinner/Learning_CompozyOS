@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anatomia do SKILL.md — CompozyOS</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<p class="noprint" style="font-family:system-ui,sans-serif;font-size:.85rem"><a href="../index.html">← Índice do curso</a></p>
+<div class="kicker">CompozyOS · Referência</div>
+<h1>Anatomia do SKILL.md</h1>
+<p class="lede">Fontes: <a href="https://compozy.com/docs/skills/skill-md/">SKILL.md Format</a> e <a href="https://compozy.com/docs/skills/">Skills Overview</a> (lidas em 2026-12-08). Par desta página: <a href="agent-md.html">Anatomia do AGENT.md</a>.</p>
+
+<h2>Onde fica (da menor para a maior precedência)</h2>
+<pre><code>bundled (dentro do compozy)
+~/.compozy/skills/&lt;nome&gt;/SKILL.md                    # pessoal (todos os projetos)
+~/.compozy/profiles/&lt;p&gt;/skills/&lt;nome&gt;/SKILL.md
+&lt;projeto&gt;/.compozy/skills/&lt;nome&gt;/SKILL.md            # só neste projeto
+&lt;projeto&gt;/.compozy/profiles/&lt;p&gt;/skills/&lt;nome&gt;/SKILL.md
+&lt;pasta do agente&gt;/skills/&lt;nome&gt;/SKILL.md            # só aquele agente</code></pre>
+<p>Se houver duas skills com o mesmo <code>name</code>, vale a de maior precedência. Fontes extras: <code>~/.agents/skills</code> (ligada) e <code>~/.claude/skills</code> (desligada).<a class="cite" href="https://compozy.com/docs/skills/">[skills]</a></p>
+
+<h2>A pasta</h2>
+<pre><code>.compozy/skills/revisao-indices/
+├── SKILL.md            # obrigatório: frontmatter + corpo
+├── referencias/…       # opcional: arquivos de apoio, lidos só quando necessário
+└── mcp.json            # opcional: servidores MCP da skill</code></pre>
+
+<h2>Esqueleto</h2>
+<pre><code>---
+name: revisao-indices        # obrigatório: é o nome da skill (o nome da pasta é ignorado)
+description: O que faz e QUANDO usar.   # o agente decide por aqui
+version: 1.0.0               # opcional
+metadata:                    # opcional
+  compozy:
+    when:                    # condições para a skill aparecer na sessão
+      platforms: [...]
+      environments: [...]
+      requires_tools: [...]
+      requires_capabilities: [...]
+---
+
+# Título
+Passo a passo em Markdown. Cite os arquivos de apoio pelo caminho relativo.</code></pre>
+
+<h2>O nome vem do <code>name</code>, não da pasta</h2>
+<p>A pasta e o <code>name</code> costumam ter o mesmo texto, mas só o <code>name</code> vale. As docs: "The <code>name</code> in frontmatter, not the directory path, is the skill identity and catalog key."<a class="cite" href="https://compozy.com/docs/skills/">[skills]</a> Teste feito na CLI 0.8.9 (2026-12-16), com a pasta <code>pasta-qualquer/</code> e <code>name: nome-de-verdade</code>:</p>
+<table>
+<tr><th>Comando</th><th>Resultado</th></tr>
+<tr><td><code>compozy skill list</code></td><td>mostra <code>nome-de-verdade</code></td></tr>
+<tr><td><code>compozy skill view nome-de-verdade</code></td><td>✅ abre o corpo</td></tr>
+<tr><td><code>compozy skill view pasta-qualquer</code></td><td>❌ <code>skill not found</code></td></tr>
+<tr><td><code>compozy skill info nome-de-verdade</code></td><td>o <code>PATH</code> aponta para <code>…/pasta-qualquer</code></td></tr>
+</table>
+<p>A pasta só diz <strong>onde</strong> o arquivo está. É o <code>name</code> que diz <strong>quem</strong> a skill é: o catálogo, o <code>/nome</code>, o <code>compozy__skill_view</code> e a precedência usam o <code>name</code>.</p>
+<div class="warn"><strong>Armadilha:</strong> duas pastas na mesma camada com o mesmo <code>name</code> viram uma skill só. O <code>skill list</code> mostrou uma, e o <code>skill where</code> disse <code>ALSO — none —</code>, sem aviso. Ao copiar uma pasta para criar outra skill, troque o <code>name</code>.</div>
+
+<h2>Comparação com o frontmatter do agente</h2>
+<table>
+<tr><th>Campo do agente</th><th>Na skill</th><th>Por quê</th></tr>
+<tr><td><code>name</code></td><td>✅ <code>name</code> (obrigatório)</td><td>identidade</td></tr>
+<tr><td><code>description</code></td><td>✅ <code>description</code></td><td>O campo <strong>mais importante</strong> da skill: a sessão só vê o nome e a descrição</td></tr>
+<tr><td><code>display_name</code></td><td>❌</td><td></td></tr>
+<tr><td><code>provider</code> · <code>model</code> · <code>reasoning_effort</code></td><td>❌</td><td>A skill roda no modelo do agente que a carrega</td></tr>
+<tr><td><code>permissions</code> · <code>tools</code></td><td>❌</td><td>A skill não tem poderes próprios: herda os do agente</td></tr>
+<tr><td>—</td><td><code>version</code> · <code>metadata.compozy.when</code></td><td>Só a skill tem: versão e condições para aparecer</td></tr>
+</table>
+<p>No agente, quase todos os campos definem <strong>como a sessão roda</strong>. Na skill, quase todos servem para <strong>encontrar</strong> a skill.</p>
+
+<h2>Como ela chega ao agente</h2>
+<ol>
+<li>Na criação da sessão, o CompozyOS descobre as skills pelas pastas (veja a precedência em <a href="agente-vs-skill.html">Agente × Skill</a>).</li>
+<li>Aplica o <code>skills: { disabled: [...] }</code> do AGENT.md e as condições <code>when</code>.</li>
+<li>Coloca no prompt um catálogo <code>&lt;available-skills&gt;</code> com o nome e a descrição. A descrição é cortada em 200 caracteres.</li>
+<li>O agente lê o corpo com <code>compozy__skill_view</code> quando a tarefa pede.</li>
+</ol>
+
+<div class="warn">Não confirmado nas docs: se um campo desconhecido faz a validação falhar (no AGENT.md, faz). Use só os campos acima.</div>
+
+<h2>Comandos</h2>
+<table>
+<tr><td><code>compozy skill create &lt;nome&gt; --workspace …</code></td><td>Cria a pasta e o SKILL.md</td></tr>
+<tr><td><code>compozy skill list --for-agent &lt;agente&gt; --workspace …</code></td><td>As skills que o agente recebe</td></tr>
+<tr><td><code>compozy skill view &lt;nome&gt;</code></td><td>Mostra o corpo (sem o frontmatter)</td></tr>
+<tr><td><code>compozy skill info &lt;nome&gt;</code></td><td>Origem e caminho</td></tr>
+</table>
+</body>
+</html>

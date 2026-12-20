@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anexo: onde ficam os agentes — CompozyOS</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<p class="noprint" style="font-family:system-ui,sans-serif;font-size:.85rem"><a href="../index.html">← Índice do curso</a></p>
+<div class="kicker">CompozyOS · Anexo</div>
+<h1>Onde ficam os agentes, e o que cada um faz</h1>
+<p class="lede">Mapa de todos os <code>AGENT.md</code> desta máquina, levantado em 2026-12-15. Para os campos do arquivo, veja <a href="agent-md.html">Anatomia do AGENT.md</a>. Fontes: <a href="https://compozy.com/docs/configuration/file-locations/">File locations</a> e <a href="https://compozy.com/docs/agents/definitions/">Agent definitions</a>.</p>
+
+<h2>O mapa</h2>
+<pre><code>~/.compozy/
+├── agents/
+│   └── general/AGENT.md                      ← 1. global
+├── extensions/
+│   ├── spec-cycle/agents/                    ← 2. extensões
+│   │   ├── orchestrator/AGENT.md  (+ HEARTBEAT.md)
+│   │   ├── spec_conductor/AGENT.md
+│   │   ├── code_implementer/AGENT.md
+│   │   └── reviewer/AGENT.md
+│   ├── open-design/agents/
+│   │   ├── open-design-designer/AGENT.md
+│   │   └── open-design-critic/AGENT.md
+│   ├── swarm/agents/
+│   │   └── swarm-member/AGENT.md
+│   └── forge-github/                         (sem agentes)
+└── marketplace/packages/*.tar                (pacotes originais baixados)
+
+~/projeto/Indices_Financeiros/.compozy/profiles/default/agents/revisor/AGENT.md   ← 3. projeto
+~/projeto/Nota_Fiscal/.compozy/profiles/default/agents/revisor/AGENT.md          ← 3. projeto</code></pre>
+
+<p class="note"><strong>Quem vence quando há dois agentes com o mesmo nome:</strong> o primeiro encontrado na ordem <em>workspace → raízes extras → global</em>. Não há mescla: o vencedor é usado inteiro e esconde os outros (<a href="https://compozy.com/docs/agents/definitions/">Agent definitions</a>). Os agentes de extensão entram como candidatos <strong>globais</strong>. As docs não dizem com clareza onde os agentes de profile entram nessa ordem.</p>
+
+<h2>1. Agentes globais <small>(valem em qualquer projeto)</small></h2>
+<p>Pasta: <code>~/.compozy/agents/&lt;nome&gt;/AGENT.md</code></p>
+<table>
+<tr><th>Agente</th><th>Tipo</th><th>O que faz</th></tr>
+<tr><td><code>general</code></td><td>on_demand</td><td>É o agente padrão (<code>defaults.agent = "general"</code> no <code>config.toml</code>). É de uso geral: trabalha sozinho até terminar e segue as instruções do workspace. Como não fixa provider nem modelo, usa os padrões (<code>claude</code> / <code>claude-opus-5-5</code>). É ele que roda nas nossas aulas.</td></tr>
+</table>
+
+<h2>2. Agentes que vêm com as extensões</h2>
+<p>Pasta: <code>~/.compozy/extensions/&lt;extensão&gt;/agents/&lt;nome&gt;/AGENT.md</code>. Quem instala, atualiza e remove esses arquivos é a extensão. Na aba Agents eles aparecem na categoria indicada pelo <code>category_path</code>.</p>
+
+<h3>spec-cycle <small>v0.7.0: especificar e entregar em worktrees isolados</small></h3>
+<table>
+<tr><th>Agente</th><th>Tipo</th><th>O que faz</th></tr>
+<tr><td><code>orchestrator</code></td><td>always_on<br><small>permissions: auto</small></td><td>Recebe <strong>trabalhos pequenos</strong> e cuida da entrega. Registra cada item em <code>.compozy/work-log.md</code>, cria um worktree e uma sessão de <code>code_implementer</code> para ele, monitora a sessão, confere o diff e fecha o item com evidência. Pedidos do tamanho de uma spec ele passa para o <code>spec_conductor</code>. O <code>HEARTBEAT.md</code> faz uma triagem periódica, só de leitura, dos itens parados há mais de 30 min.</td></tr>
+<tr><td><code>spec_conductor</code></td><td>on_demand</td><td>Conduz <strong>uma spec inteira</strong>. Divide o trabalho em fatias (<code>_slices.md</code>) e espera você aprovar. Depois cria um <code>code_implementer</code> por fatia, cada um no seu worktree, integra tudo com squash na branch <code>feat/&lt;slug&gt;</code>, chama os <code>reviewer</code> e anota o andamento em <code>_run.md</code>.</td></tr>
+<tr><td><code>code_implementer</code></td><td>on_demand</td><td>Implementa e verifica <strong>uma fatia</strong> no seu worktree. Roda testes e lint só do que mudou e commita quando o briefing autoriza. Nunca faz push nem merge. Trabalha até terminar e devolve um relatório.</td></tr>
+<tr><td><code>reviewer</code></td><td>on_demand</td><td>Revisa um escopo congelado contra os critérios de aceite. É só leitura: escreve apenas o arquivo de achados (Blockers, Nits, Evidence…) e não corrige nada. É genérico e faz parte do fluxo da spec. O nosso <code>revisor</code> é outro agente, específico de cada projeto.</td></tr>
+</table>
+
+<h3>open-design <small>v0.1.0: telas, sites e slides em HTML</small></h3>
+<table>
+<tr><th>Agente</th><th>Tipo</th><th>O que faz</th></tr>
+<tr><td><code>open-design-designer</code></td><td>on_demand</td><td>É o designer de conversa: transforma um briefing num HTML que abre direto no navegador ou num protótipo feito com a biblioteca de componentes do projeto. É o agente padrão do profile <code>open-design</code> (<code>~/.compozy/profiles/open-design/config.toml</code>).</td></tr>
+<tr><td><code>open-design-critic</code></td><td>on_demand</td><td>Revisa o design em cinco critérios: acabamento, propósito, marca, acessibilidade e texto. Não edita nada e responde <code>approved</code> ou <code>revise</code>.</td></tr>
+</table>
+
+<h3>swarm <small>v0.1.0: várias sessões com nome em torno de um objetivo</small></h3>
+<table>
+<tr><th>Agente</th><th>Tipo</th><th>O que faz</th></tr>
+<tr><td><code>swarm-member</code></td><td>on_demand</td><td>É um membro de um enxame. Pega a sua fatia, posta checkpoints no feed (<code>ext__swarm__post</code>) e avisa ao terminar (<code>ext__swarm__done</code>). Só obedece ao líder, ao operador e a quem o adicionou. Os outros posts ele trata como informação.</td></tr>
+</table>
+
+<h3>forge-github</h3>
+<p>Não traz agentes. É o provider de pull requests do GitHub e precisa de <code>GITHUB_TOKEN</code>.</p>
+
+<h2>3. Agentes de um projeto <small>(só valem naquele workspace)</small></h2>
+<p>Há duas pastas possíveis:</p>
+<pre><code>&lt;projeto&gt;/.compozy/agents/&lt;nome&gt;/AGENT.md                       # raiz do workspace
+&lt;projeto&gt;/.compozy/profiles/default/agents/&lt;nome&gt;/AGENT.md      # criado pela Web UI (Layer: project_profile)</code></pre>
+<table>
+<tr><th>Projeto</th><th>Agente</th><th>O que faz</th></tr>
+<tr><td>Indices_Financeiros</td><td><code>revisor</code><br><small>Opus 5.5 · high · approve-reads</small></td><td>Revisa o código sem alterar arquivos. Lista primeiro os riscos de corretude (datas de referência, lacunas, meses pendentes) e depois as sugestões, sempre citando arquivo e função.</td></tr>
+<tr><td>Nota_Fiscal</td><td><code>revisor</code><br><small>Opus 5.5 · high · approve-reads</small></td><td>Faz o mesmo papel, com foco nos riscos fiscais: âncoras e colunas fora de posição, ordem do registry de parsers, ISS apurado × retido, CSLL por diferença, arredondamento e <code>null</code> × <code>0.0</code>.</td></tr>
+<tr><td>CompozyOS (Treinamento)</td><td>nenhum</td><td>O <code>.compozy/</code> desta pasta só tem o <code>workspace.toml</code>.</td></tr>
+</table>
+<p class="warn">Os dois projetos ignoram o <code>.compozy</code> no <code>.gitignore</code> (Indices_Financeiros na linha 130, Nota_Fiscal na linha 49). Por isso os revisores <strong>não estão no git</strong> e não são copiados para os worktrees. Os dois se chamam <code>revisor</code> sem conflito, porque cada um só existe no seu workspace.</p>
+
+<h2>Mudar um agente pronto sem copiar o arquivo</h2>
+<p>Para trocar só <code>permissions</code>, <code>provider</code>, <code>model</code>, <code>reasoning_effort</code>, <code>speed</code> ou <code>fallback_chain</code> de um agente global ou de extensão, use um override no <code>~/.compozy/config.toml</code>. O resto do agente continua igual ao original e recebe as atualizações da extensão (<a href="https://compozy.com/docs/agents/definitions/">Agent definitions</a>):</p>
+<pre><code>[agents.overrides.orchestrator]
+permissions = "approve-reads"</code></pre>
+<p>Para mudar o prompt, duplique o agente: <code>compozy agent duplicate reviewer meu-reviewer</code>.</p>
+
+<h2>Conferir na hora</h2>
+<table>
+<tr><td><code>compozy agent list</code></td><td>Lista todos os agentes visíveis (precisa do daemon ligado)</td></tr>
+<tr><td><code>compozy agent info &lt;nome&gt;</code></td><td>Mostra a camada (Layer) e o arquivo que venceu</td></tr>
+<tr><td><code>find ~/projeto -path "*/.compozy/*" -name AGENT.md</code></td><td>Acha os agentes de projeto direto no disco</td></tr>
+</table>
+
+<p class="note">Ficou alguma dúvida? Pergunte no chat. O professor pode abrir qualquer um desses <code>AGENT.md</code> com você.</p>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contexto entre sessões — CompozyOS</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<p class="noprint" style="font-family:system-ui,sans-serif;font-size:.85rem"><a href="../index.html">← Índice do curso</a></p>
+<div class="kicker">CompozyOS · Referência</div>
+<h1>Contexto entre sessões</h1>
+<p class="lede">Regra: <strong>cada sessão tem a própria conversa</strong>. O que é compartilhado é o que está em disco ou o que você passa explicitamente. Fontes: <code>compozy session fork|continue|side --help</code> (CLI 0.8.7) e a referência de memória de agente do CompozyOS (lidas em 2026-12-12).</p>
+
+<h2>O que cada sessão tem só para ela</h2>
+<table>
+<tr><td>Histórico da conversa (prompts, respostas, ferramentas usadas)</td><td>Só dela</td></tr>
+<tr><td>Processo do provider e janela de contexto (tokens)</td><td>Só dela: <code>compozy session usage &lt;id&gt;</code></td></tr>
+<tr><td>Pedidos de aprovação pendentes</td><td>Só dela</td></tr>
+</table>
+
+<h2>O que as sessões compartilham</h2>
+<table>
+<tr><th>Canal</th><th>Compartilha com…</th><th>Observação</th></tr>
+<tr><td>Arquivos da pasta</td><td>Sessões na <strong>mesma</strong> pasta (raiz ou o mesmo worktree)</td><td>Worktrees diferentes = arquivos diferentes</td></tr>
+<tr><td>Repositório Git (branches, commits)</td><td>Todas as sessões do projeto</td><td>Commit numa branch é visível aos outros worktrees</td></tr>
+<tr><td>AGENT.md, skills, config, permissões</td><td>Todas as sessões do workspace</td><td>Mudanças valem para as próximas sessões</td></tr>
+<tr><td>CLAUDE.md / CONTEXT.md do projeto</td><td>Quem estiver no checkout que tem o arquivo</td><td>É conhecimento "em disco", lido na hora</td></tr>
+<tr><td>Memória do agente</td><td>Instâncias do mesmo agente <em>always-on</em></td><td>Agentes on-demand (como o <code>revisor</code>) não usam memória</td></tr>
+</table>
+
+<h2>Levar conversa de uma sessão para outra (sempre explícito)</h2>
+<table>
+<tr><td><code>compozy session fork &lt;id&gt; [--message-id …]</code></td><td>Nova sessão, <strong>mesmo agente</strong>, com a conversa até ali. A original não muda. Na UI: <strong>Fork from here</strong></td></tr>
+<tr><td><code>compozy session continue &lt;id&gt; --agent &lt;outro&gt;</code></td><td>Nova sessão com <strong>outro agente</strong>, que recebe a conversa como histórico</td></tr>
+<tr><td><code>compozy session side open &lt;id&gt; "pergunta"</code></td><td>Pergunta lateral, sem interromper a sessão</td></tr>
+<tr><td>Arquivo de handoff (ex.: <code>HANDOFF.md</code>)</td><td>Funciona entre quaisquer sessões; você controla o que passa</td></tr>
+</table>
+</body>
+</html>

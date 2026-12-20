@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anatomia do AGENT.md — CompozyOS</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<p class="noprint" style="font-family:system-ui,sans-serif;font-size:.85rem"><a href="../index.html">← Índice do curso</a></p>
+<div class="kicker">CompozyOS · Referência</div>
+<h1>Anatomia do AGENT.md</h1>
+<p class="lede">Par desta página: <a href="skill-md.html">Anatomia do SKILL.md</a>. Fonte: <a href="https://compozy.com/docs/agents/definitions/">Agent Definitions</a> e <a href="https://compozy.com/docs/sessions/permissions/">Permissions</a> (lidas em 2026-12-06).</p>
+
+<h2>Onde fica (vence o primeiro encontrado, sem mescla)</h2>
+<p>O mapa completo desta máquina, com o que cada agente faz, está no <a href="onde-ficam-os-agentes.html">Anexo: onde ficam os agentes</a>.</p>
+<p class="note">Agentes criados pela Web UI vão para <code>&lt;projeto&gt;/.compozy/profiles/default/agents/&lt;nome&gt;/AGENT.md</code> (<code>Layer: project_profile</code>).</p>
+<pre><code>&lt;projeto&gt;/.compozy/agents/&lt;nome&gt;/AGENT.md     # só nesse projeto
+(raízes extras)/agents/&lt;nome&gt;/AGENT.md
+~/.compozy/agents/&lt;nome&gt;/AGENT.md             # global</code></pre>
+<p>Arquivos que podem ficar na mesma pasta do agente: <code>mcp.json</code> e <code>capabilities.toml</code>.</p>
+
+<h2>Esqueleto</h2>
+<pre><code>---
+name: revisor                 # obrigatório: ^[a-z][a-z0-9_-]{0,105}$
+display_name: Revisor de Código
+description: Para que serve (até 280 caracteres)
+provider: claude              # senão usa defaults.provider
+model: claude-opus-5-5        # ID exato; modelo desconhecido faz o prompt FALHAR
+reasoning_effort: high        # none|minimal|low|medium|high|xhigh|max|ultra
+speed: normal                 # normal|fast
+permissions: approve-reads    # ver tabela abaixo
+# tools / toolsets / deny_tools: IDs ou prefixo* (deny vence)
+# mcp_servers, skills, hooks, fallback_chain, kind (on_demand|always_on)
+---
+
+Corpo obrigatório = prompt de papel do agente.</code></pre>
+
+<h2>Permissões</h2>
+<table>
+<tr><th>Modo</th><th>Rótulo na UI</th><th>Leitura</th><th>Edição / comando</th></tr>
+<tr><td><code>deny-all</code></td><td>Ask before every action</td><td>bloqueada</td><td>bloqueado</td></tr>
+<tr><td><code>approve-reads</code></td><td>Ask before changes</td><td>liberada</td><td>pede aprovação</td></tr>
+<tr><td><code>approve-edits</code></td><td>Accept edits</td><td>liberada</td><td>edição liberada</td></tr>
+<tr><td><code>approve-all</code></td><td>Full access</td><td>liberada</td><td>liberado</td></tr>
+<tr><td><code>auto</code></td><td>Auto-review</td><td colspan="2">revisão automática; se não der, cai para approve-edits</td></tr>
+</table>
+<p>Um pedido sem resposta em 5 minutos vira <code>reject-once</code>. As decisões possíveis são <code>allow-once | allow-always | reject-once | reject-always</code>.</p>
+
+<h2>Ordem de resolução do modelo</h2>
+<p>override da sessão → <code>[roles.&lt;role&gt;].model</code> → <code>[agents.overrides.&lt;nome&gt;].model</code> → <code>model:</code> do agente → <code>defaults.model</code> → <code>models.default</code> do provider</p>
+
+<h2>Comandos</h2>
+<table>
+<tr><td><code>compozy agent list</code></td><td>Lista os agentes</td></tr>
+<tr><td><code>compozy agent info &lt;nome&gt;</code></td><td>Mostra a definição já resolvida</td></tr>
+<tr><td><code>compozy agent create &lt;nome&gt; --workspace … --provider … --prompt …</code></td><td>Cria pela CLI (precisa do daemon)</td></tr>
+<tr><td><code>compozy session approve &lt;id&gt; --request-id … --turn-id … --decision …</code></td><td>Responde a um pedido de aprovação</td></tr>
+</table>
+<p>As mudanças no AGENT.md valem para as <strong>próximas</strong> sessões. As regras de permissão são fixadas quando a sessão começa.</p>
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cola de orquestração — CompozyOS</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<p class="noprint" style="font-family:system-ui,sans-serif;font-size:.85rem"><a href="../index.html">← Índice do curso</a></p>
+<div class="kicker">CompozyOS · Referência</div>
+<h1>Cola de orquestração</h1>
+<p class="lede">Um supervisor divide, delega, confere e integra. Fontes: <a href="https://compozy.com/docs/sessions/subagents/">Subagents</a>, <a href="https://compozy.com/docs/sessions/isolated-subagents/">Isolated subagents</a>, <a href="https://compozy.com/docs/sessions/safe-spawn/">Safe spawn</a>, <a href="https://compozy.com/docs/examples/deliver-small-work/">Deliver small work</a>, <a href="https://compozy.com/docs/examples/deliver-a-spec/">Deliver a spec</a> (lidas em 2026-12-12).</p>
+
+<h2>Qual ferramenta?</h2>
+<figure class="fig"><pre class="mermaid">
+flowchart TB
+s(["Trabalho para vários agentes"]):::accent --&gt; q1("A sequência precisa ser fixa,<br/>com gates, retentativas ou agenda?"):::q
+q1 --&gt;|sim| L(["LOOP"]):::ok
+q1 --&gt;|não| q2("É um pedido do dia a dia ou uma spec,<br/>e serve um processo pronto?"):::q
+q2 --&gt;|sim| O(["orchestrator / spec_conductor"]):::ok
+q2 --&gt;|não| q3("O trabalhador precisa viver além<br/>deste turno, com TTL?"):::q
+q3 --&gt;|sim| SP(["SPAWN"]):::ok
+q3 --&gt;|não| SA(["SUBAGENTE"]):::ok
+classDef accent fill:#7c5cff,stroke:#5b3fd1,color:#ffffff
+classDef ok fill:#e8f5ee,stroke:#1f7a4d,color:#14532d
+classDef q fill:#fff1e6,stroke:#d9822b,color:#1d1d1f
+</pre><figcaption>Da mais leve (subagente) à mais estruturada (Loop).</figcaption></figure>
+
+<h2>Comparação</h2>
+<table>
+<tr><th></th><th>Subagente</th><th>Spawn</th><th>orchestrator</th><th>Loop</th></tr>
+<tr><td>Quem decide</td><td>agente</td><td>agente</td><td>agente pronto</td><td>daemon (grafo)</td></tr>
+<tr><td>Limites</td><td>nenhum (profundidade/quantidade)</td><td>TTL obrigatório · profundidade 1 · 5 filhos</td><td>always-on</td><td>iteration cap, budget</td></tr>
+<tr><td>Isolamento</td><td><code>isolation: shared | worktree</code></td><td><code>--worktree / --new-worktree</code></td><td>worktree por pedido</td><td><code>environment.mode</code></td></tr>
+<tr><td>Parar o pai</td><td>para os filhos</td><td>para os filhos (padrão)</td><td>—</td><td><code>loop cancel</code> para as sessões</td></tr>
+</table>
+
+<h2><code>compozy__subagent_delegate</code></h2>
+<table>
+<tr><td><code>task</code> · <code>title</code></td><td>Instrução autocontida (o filho não vê a sua conversa)</td></tr>
+<tr><td><code>isolation</code></td><td><code>shared</code> (padrão) · <code>worktree</code> (+ <code>base_ref</code>), guardado ao terminar</td></tr>
+<tr><td><code>role</code></td><td><code>general · implementation · research · review · design · test</code></td></tr>
+<tr><td><code>permission_mode</code> · <code>tools</code> · <code>skills</code></td><td>Só restringem em relação ao pai</td></tr>
+<tr><td><code>target</code></td><td><code>agent</code>, <code>provider</code>, <code>model</code>, <code>reasoning_effort</code></td></tr>
+<tr><td><code>mode</code></td><td><code>async</code> (padrão; o pai é acordado) · <code>wait</code></td></tr>
+<tr><td><code>prior_subagent_id</code> + <code>handoff</code></td><td>Rodada de correção (objeções, achados, arquivos)</td></tr>
+</table>
+
+<h2>Comandos</h2>
+<table>
+<tr><td><code>compozy session subagents &lt;sessão&gt; [show|cancel|archive] …</code></td><td>Acompanhar subagentes</td></tr>
+<tr><td><code>compozy spawn --agent X --ttl-seconds N [--new-worktree]</code></td><td>Trabalhador de vida longa</td></tr>
+<tr><td><code>compozy agent instance create orchestrator --workspace W</code></td><td>Orquestrador always-on (work log em <code>.compozy/work-log.md</code>)</td></tr>
+</table>
+<p><strong>Regras de ouro:</strong> fatias independentes; quem edita código ganha um worktree; o supervisor <em>confere</em> (roda o teste) em vez de repassar; as aprovações ficam no filho. Tasks do daemon foram removidas na v0.9.0.</p>
+<script src="../assets/vendor/mermaid.min.js"></script>
+<script src="../assets/diagram.js"></script>
+</body>
+</html>

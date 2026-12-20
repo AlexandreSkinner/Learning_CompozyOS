@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sessão: estados e origens — CompozyOS</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<p class="noprint" style="font-family:system-ui,sans-serif;font-size:.85rem"><a href="../index.html">← Índice do curso</a></p>
+<div class="kicker">CompozyOS · Referência</div>
+<h1>Sessão: estados e origens</h1>
+<p class="lede">Sessão = agente + workspace/cwd + permissões + histórico durável + (quando há prompt) o processo do provider. Fontes: <a href="https://compozy.com/docs/sessions/lifecycle/">Lifecycle</a>, <a href="https://compozy.com/docs/sessions/">Sessions</a>, <a href="https://compozy.com/docs/sessions/subagents/">Subagents</a>, <a href="https://compozy.com/docs/sessions/safe-spawn/">Safe spawn</a> (lidas em 2026-12-12, CLI 0.8.7).</p>
+
+<h2>Ciclo de vida</h2>
+<figure class="fig"><pre class="mermaid">
+stateDiagram-v2
+direction TB
+[*] --&gt; active : session new
+state active {
+  direction LR
+  idle --&gt; running : prompt
+  running --&gt; idle : terminou
+}
+active --&gt; stopping : stop
+stopping --&gt; stopped
+stopped --&gt; starting : prompt novo (mesmo histórico)
+starting --&gt; active
+stopped --&gt; arquivada : archive (só esconde)
+arquivada --&gt; stopped : unarchive
+stopped --&gt; [*] : remove (apaga)
+</pre><figcaption>4 estados: starting · active · stopping · stopped. idle e running são badges. Arquivar só esconde; remove apaga.</figcaption></figure>
+<table>
+<tr><th>Estados (4)</th><td><code>starting</code> · <code>active</code> · <code>stopping</code> · <code>stopped</code></td></tr>
+<tr><th>Badges</th><td><code>idle</code> · <code>running</code> · <code>stopped</code> · <code>needs-attention</code> (falha)</td></tr>
+<tr><th>Catálogo</th><td>arquivada (só esconde; exige <code>stopped</code> ou <code>--stop</code>) · removida (apaga)</td></tr>
+</table>
+
+<h2>Origens</h2>
+<table>
+<tr><th>Origem</th><th>Tipo / relação</th><th>Conversa</th></tr>
+<tr><td>Você: <code>session new</code> / UI +</td><td><code>user</code>, raiz</td><td>começa vazia</td></tr>
+<tr><td>Automação (job/trigger)</td><td>cada disparo grava um run; a sessão some da lista quando termina sem erro (não documentado se é nova por run)</td><td>começa com o prompt do job</td></tr>
+<tr><td>Subagente</td><td>filha; parar o pai para ela; aprovações ficam nela</td><td>só a tarefa delegada</td></tr>
+<tr><td><code>compozy spawn</code></td><td><code>spawned</code>, filha; TTL obrigatório; profundidade 1; até 5</td><td>só o prompt</td></tr>
+<tr><td><code>session fork</code></td><td>nova, raiz; mesmo agente</td><td>copiada</td></tr>
+<tr><td><code>session continue --agent</code></td><td>nova, raiz; outro agente</td><td>levada como histórico</td></tr>
+<tr><td>Loop / Goal</td><td><code>system</code></td><td>definida pelo Loop</td></tr>
+</table>
+
+<h2>Comandos</h2>
+<table>
+<tr><td><code>compozy session list --all [--include-archived] [--all-workspaces]</code></td><td>Lista, incluindo paradas/arquivadas</td></tr>
+<tr><td><code>compozy session status &lt;id&gt;</code></td><td>State, Badge, Health</td></tr>
+<tr><td><code>compozy session usage &lt;id&gt;</code></td><td>Tokens, custo, % do contexto</td></tr>
+<tr><td><code>compozy session history|outline|recap &lt;id&gt;</code></td><td>O que aconteceu</td></tr>
+<tr><td><code>compozy session stop | archive [--stop] | unarchive | remove &lt;id&gt;</code></td><td>Ciclo de vida</td></tr>
+<tr><td><code>compozy session fork &lt;id&gt; [--message-id …]</code> · <code>continue &lt;id&gt; --agent X</code></td><td>Levar a conversa adiante</td></tr>
+</table>
+<p>Arquivos: <code>~/.compozy/sessions/&lt;id&gt;/meta.json</code> (agente, tipo, estado, cwd) e <code>events.db</code> (histórico, tokens).</p>
+<script src="../assets/vendor/mermaid.min.js"></script>
+<script src="../assets/diagram.js"></script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cola de worktrees — CompozyOS</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<p class="noprint" style="font-family:system-ui,sans-serif;font-size:.85rem"><a href="../index.html">← Índice do curso</a></p>
+<div class="kicker">CompozyOS · Referência</div>
+<h1>Cola de worktrees</h1>
+<p class="lede">Worktree = checkout Git vinculado, com <strong>branch e arquivos próprios</strong>, dentro do mesmo workspace. Agentes, skills, configuração e permissões vêm do workspace. Fontes: <a href="https://compozy.com/docs/worktrees/">Worktrees</a>, <a href="https://compozy.com/docs/worktrees/navigation/">Navigation</a>, <a href="https://compozy.com/docs/worktrees/removal-and-recovery/">Removal</a>, <a href="https://compozy.com/docs/worktrees/configuration/">Configuration</a> (lidas em 2026-12-12, CLI 0.8.7).</p>
+
+<h2>Ciclo de vida</h2>
+<figure class="fig"><pre class="mermaid">
+flowchart LR
+c["worktree create"]:::accent --&gt; p["pending"] --&gt; r["ready"]:::ok --&gt; w["sessão vinculada&lt;br/&gt;trabalha"] --&gt; e{"worktree exit&lt;br/&gt;(plano)"}:::q
+p --&gt; f["failed"]:::bad --&gt; d["dismiss"]
+e --&gt; cm["commit --push"] --&gt; pr["pr"]:::ok
+e --&gt; rm["remove&lt;br/&gt;(--force se sujo)"]:::muted
+
+classDef ok fill:#e8f5ee,stroke:#1f7a4d,color:#14532d
+classDef bad fill:#fbeaea,stroke:#b3261e,color:#7f1d1d
+classDef accent fill:#7c5cff,stroke:#5b3fd1,color:#ffffff
+classDef muted fill:#f3f0e8,stroke:#c9c3b6,color:#6b6b70
+classDef q fill:#fff1e6,stroke:#d9822b,color:#1d1d1f
+</pre><figcaption>Ciclo de vida de um worktree.</figcaption></figure>
+
+<h2>Criar e vincular</h2>
+<table>
+<tr><td><code>compozy worktree create &lt;nome&gt; --base master --branch test/x</code></td><td>Cria (assíncrono: <code>pending</code> → <code>ready</code>)</td></tr>
+<tr><td><code>compozy worktree inspect &lt;nome&gt;</code></td><td>Estado, caminho, branch, base</td></tr>
+<tr><td><code>compozy worktree list --refresh</code></td><td>Todos, com Dirty / Ahead / Behind</td></tr>
+<tr><td><code>compozy session new --worktree &lt;nome&gt; --agent …</code></td><td>Sessão num worktree pronto</td></tr>
+<tr><td><code>compozy session new --new-worktree &lt;nome&gt; --agent …</code></td><td>Cria o worktree e vincula numa tacada</td></tr>
+<tr><td><code>compozy session worktree bind|unbind &lt;sessão&gt; …</code></td><td>Troca o lugar de uma sessão <em>ociosa</em></td></tr>
+<tr><td><code>compozy session changes &lt;sessão&gt; --scope uncommitted|branch</code></td><td>O que a sessão mudou</td></tr>
+</table>
+<p>Web UI, no controle de ambiente do campo de mensagem: <strong>New worktree…</strong> · <strong>Use worktree…</strong> · <strong>Change worktree…</strong> · <strong>Use workspace root</strong>. Também existem <strong>Fork into a worktree…</strong>, <code>/worktree</code> e <code>/worktree-fork</code>, que criam uma sessão nova.</p>
+
+<h2>Entregar (só quando pedir)</h2>
+<table>
+<tr><td><code>compozy worktree exit &lt;nome&gt;</code></td><td>Plano de saída: próxima ação, bloqueios, <code>cleanup.safe</code></td></tr>
+<tr><td><code>compozy worktree commit &lt;nome&gt; -m "…" [--push]</code></td><td>Faz <code>git add -A</code> + commit (e o push)</td></tr>
+<tr><td><code>compozy worktree pr &lt;nome&gt; --title … --base master --draft</code></td><td>Abre o PR (precisa de <code>gh auth login</code> ou GITHUB_TOKEN)</td></tr>
+</table>
+<p>O CompozyOS <strong>não</strong> faz merge nem rebase. Uma branch atrasada ou divergente é você quem resolve.</p>
+
+<h2>Remover: as travas</h2>
+<table>
+<tr><th>Erro</th><th>Causa</th><th>Saída</th></tr>
+<tr><td><code>worktree_session_active</code></td><td>Há uma sessão ativa vinculada</td><td>Pare a sessão</td></tr>
+<tr><td><code>worktree_dirty_requires_force</code></td><td>Há arquivos alterados</td><td>Revise e use <code>--force</code></td></tr>
+<tr><td><code>worktree_unpushed_requires_force</code></td><td>Há commits que só existem ali</td><td>Faça push ou use <code>--force</code></td></tr>
+</table>
+<pre><code>compozy worktree remove a b --dry-run              # mostra o risco de cada um, sem remover
+compozy worktree remove a b --force --delete-branch</code></pre>
+<p><code>--delete-branch</code> só apaga branches já mescladas, a não ser que você também passe <code>--force</code>. A branch da raiz e a branch padrão nunca são apagadas. Sem essa opção, a branch fica.</p>
+
+<h2>Config <code>[worktrees]</code></h2>
+<pre><code>[worktrees]
+root = ""                 # vazio = $COMPOZY_HOME/worktrees/&lt;workspace&gt;/&lt;nome&gt;
+copy_list = [".env"]      # arquivos ignorados pelo Git copiados para cada checkout novo
+setup_command = ""        # roda dentro do checkout novo (ex.: pip install -r requirements.txt)
+teardown_command = ""     # roda antes de remover</code></pre>
+<p>Pode ficar no config global ou em <code>&lt;projeto&gt;/.compozy/config.toml</code>. <strong>Atenção:</strong> sem <code>copy_list</code>, o <code>.env</code> do projeto (as credenciais do Oracle) <em>não</em> vai para o worktree.</p>
+<script src="../assets/vendor/mermaid.min.js"></script>
+<script src="../assets/diagram.js"></script>
+</body>
+</html>
