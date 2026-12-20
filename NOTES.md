@@ -78,3 +78,10 @@
 - Não entendeu o comentário "identidade (o caminho não conta)" no esqueleto do SKILL.md. Reescrevi como "é o nome da skill (o nome da pasta é ignorado)" e pus no `reference/skill-md.html` uma seção com um teste real: com a pasta `pasta-qualquer/` e `name: nome-de-verdade`, `skill view nome-de-verdade` funciona e `skill view pasta-qualquer` dá `skill not found`. Duas pastas na mesma camada com o mesmo `name` viram uma skill só, sem aviso (`where`: ALSO none). As skills de teste foram apagadas.
 - Lição: evitar jargão curto em comentários de código ("identidade", "caminho não conta"). Escrever a frase inteira.
 - Para o `skill list/view/info` deste workspace, rode sem `--workspace "$PWD"` (com ele, a skill não apareceu).
+
+## Sessão 2026-12-19 (sáb)
+- CLI agora é **0.8.12**. A flag `--webhook-secret-value` continua igual (a Lição 9 segue válida). Não existe `compozy daemon status`: para saber se o daemon está de pé, use `curl localhost:2123`.
+- O curso virou repositório no GitHub (`Learning_CompozyOS`, remoto SSH). Foram criados o README e o `.gitignore` (com `.compozy/`), e a pasta aninhada `CompozyOS/` foi apagada.
+- Perguntou de novo "qual a próxima lição?". É a 9. Começou a Lição 9 e acertou o aquecimento (A1, B1).
+- Pré-requisitos conferidos: `revisor` em `Indices_Financeiros/.compozy/profiles/default/agents/revisor/AGENT.md` (Opus 5.5, approve-reads); `logs/` com log de 2026-12-19. A branch atual do Indices_Financeiros é `docs/remove-chrome-selenium-documentacao`.
+- **Onde paramos:** ele vai seguir a Lição 9 a partir do passo 1 (daemon, segredo, `triggers create`) DENTRO do CompozyOS (sessão no workspace Treinamento), para não alternar entre IDEs. Pedir: o `trg-…`, onde o gatilho aparece na Web UI (On events?) e a aposta do passo 4 (gabarito: o curl espera o run terminar). Depois, os três códigos do passo 6 (409, 401, 401) e se a aprovação travou sem ninguém olhando.
